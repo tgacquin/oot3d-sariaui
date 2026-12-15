@@ -224,6 +224,7 @@ static_assert([] {
         {BossChallenge::FirstSVC,BossChallenge::Sites.size()},
         {Shops::FirstSVC,Shops::Sites.size()},
         {Randomizer::FirstSVC,16},
+        {Randomizer::TradeItems::SVC,2},
         {Prices::TextSVC,1},
         {ActorDrawDistance::FirstSVC,ActorDrawDistance::Sites.size()},
         {FrameLights::FirstSVC,2},
@@ -405,6 +406,7 @@ class DynarmicUserCallbacks final : public Dynarmic::A32::UserCallbacks {
     OOT3D::Shops::UpdateHook oot_shop_description;
     OOT3D::PauseFramerate::Hook oot_pause_framerate;
     OOT3D::ArrowCycle::Hook oot_arrow_cycle;
+    OOT3D::Randomizer::TradeItems::Hook oot_trade_items;
     OOT3D::Ocarina::Hook oot_ocarina;
     OOT3D::Ocarina::PlaybackNoteFilter oot_playback_note_filter;
     OOT3D::PauseHeader::Hook oot_header;
@@ -1344,6 +1346,18 @@ public:
             } guest{memory};
             OOT3D::Prices::SelectText(guest,parent.jit->Regs());return;
         }
+        if(swi==OOT3D::Randomizer::TradeItems::SoundPlayerSVC) {
+            OotMappedMemory guest{memory,parent.system.Kernel().GetCurrentProcess().get()};
+            oot_trade_items.SelectSoundPlayer(guest,parent.jit->Regs());return;
+        }
+        if(swi==OOT3D::Randomizer::TradeItems::SVC) {
+            OotMappedMemory guest{memory,parent.system.Kernel().GetCurrentProcess().get()};
+            u32 flags=parent.jit->Cpsr(),fpscr=parent.jit->Fpscr();
+            oot_trade_items.Handle(guest,parent.jit->Regs(),parent.jit->ExtRegs(),flags,fpscr,
+                                   parent.system.CoreTiming().GetGlobalTimeUs().count());
+            parent.jit->SetCpsr(flags);parent.jit->SetFpscr(fpscr);
+            return;
+        }
         if(swi>=OOT3D::Randomizer::FirstSVC && swi<OOT3D::Randomizer::FirstSVC+16) {
             struct GuestMemory {Memory::MemorySystem& memory;
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
@@ -1730,8 +1744,12 @@ public:
                 }
             }
             u32 cpsr=parent.jit->Cpsr();
-            oot_pause_framerate.Handle(guest,parent.jit->Regs(),parent.jit->ExtRegs(),cpsr,
-                swi-OOT3D::PauseFramerate::FirstSVC,parent.system.CoreTiming().GetGlobalTimeUs().count());
+            const unsigned site=swi-OOT3D::PauseFramerate::FirstSVC;
+            const auto now=parent.system.CoreTiming().GetGlobalTimeUs().count();
+            auto& regs=parent.jit->Regs();
+            const auto hop=site==34 && OOT3D::Randomizer::active?
+                oot_trade_items.ItemHop(regs[4],regs[7],now):std::nullopt;
+            oot_pause_framerate.Handle(guest,regs,parent.jit->ExtRegs(),cpsr,site,now,hop);
             if(swi==OOT3D::PauseFramerate::FirstSVC && parent.jit->Regs()[5]==OOT3D::PauseFramerate::Renderer)
                 oot_orbit.TrackPause(guest,OOT3D::Interpolation::native_pause_active.load(),
                                      OOT3D::Interpolation::guest_frames.load());
@@ -1932,8 +1950,15 @@ public:
                     return;
                 }
                 oot_pause.Handle(guest,regs,site,supported);
-                if(supported)oot_pause_prompts.Begin(guest,regs,OOT3D::PauseMenu::Sites[19].pc,
-                                                    oot_pause.routed,parent.system.CoreTiming().GetGlobalTimeUs().count());
+                const auto trade=OOT3D::Randomizer::active?OOT3D::Randomizer::TradeItems::Hovered(guest):
+                    OOT3D::Randomizer::TradeItems::Choice{};
+                if(!trade.next)OOT3D::Randomizer::TradeItems::hover=0;
+                if(supported) {
+                    const auto hop=trade.next?oot_trade_items.ItemHop(
+                        guest.Read(OOT3D::Randomizer::TradeItems::Items+0x3c).value_or(0),trade.index,now):std::nullopt;
+                    oot_pause_prompts.Begin(guest,regs,OOT3D::PauseMenu::Sites[19].pc,oot_pause.routed,now,
+                                            trade.next?std::optional{trade.index}:std::nullopt,hop.value_or(0.f));
+                }
                 if(!oot_pause_prompts.Pending()) {
                     oot_save_loading.Begin(guest,regs,OOT3D::PauseMenu::Sites[19].pc,false,supported,oot_pause.routed,now);
                     if(!oot_save_loading.Pending())oot_ocarina.Begin(guest,regs,OOT3D::PauseMenu::Sites[19].pc,supported,now);

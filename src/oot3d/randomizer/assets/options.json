@@ -1049,7 +1049,7 @@
             "On"
         ],
         "default": 0,
-        "description": "Enabling this adds all of the adult trade quest items to the pool, each of which can be traded for a unique reward. You will be able to choose which of your owned adult trade items is visible in the inventory by selecting the item and using the L and R buttons. If disabled, only the Claim Check will be found in the pool.",
+        "description": "Adds all adult trade items to the pool, each with its own trade reward. In Items, highlight the trade item and click either stick to cycle through the items you own. When disabled, only the Claim Check is in the pool.",
         "descriptions": [
         ],
         "group": "Additional item shuffling",

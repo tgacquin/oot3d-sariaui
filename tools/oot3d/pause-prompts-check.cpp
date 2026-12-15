@@ -76,6 +76,74 @@ int main(int argc,char** argv) {
     Layout settings;
     const auto original=UnboundedGeometry(settings,*image);
     assert(original.icons.count==6 && original.text.count==55);
+    {
+        TradeFade fade;
+        assert(fade.Advance(1000,true)==0 && fade.Advance(101000,true)==1);
+        assert(fade.Advance(126000,false)==.75f && fade.Advance(126000,false)==.75f);
+        assert(fade.Advance(151000,true)==1 && fade.Advance(201000,false)==.5f);
+        assert(fade.Advance(251000,false)==0);
+        PauseMenu::Layout panels;
+        const auto anchor=TradePromptAnchor(1,panels);
+        const auto adjacent=TradePromptAnchor(8,panels);
+        assert(near(adjacent[0]-anchor[0],48*PauseMenu::Scale) && near(adjacent[1]-anchor[1],48*PauseMenu::Scale));
+        panels[PauseMenu::Items].x=13;panels[PauseMenu::Items].y=-7;
+        const auto moved=TradePromptAnchor(1,panels);
+        assert(near(moved[0]-anchor[0],13) && near(moved[1]-anchor[1],-7));
+        const auto rail=TradePromptAnchor(11,panels);
+        panels[PauseMenu::Slots].x=20;
+        assert(near(TradePromptAnchor(11,panels)[0]-rail[0],20));
+        panels.horizontal=!panels.horizontal;
+        assert(TradePromptAnchor(11,panels)[1]!=rail[1]);
+
+        auto g=original;
+        CornerGeometry shadow;
+        AddTradePrompt(g,shadow,settings,*image,anchor,.5f);
+        assert(g.icons.count==original.icons.count+2 && g.text.count==original.text.count+image->lengths[TradeText]);
+        assert(g.icons.colors[original.icons.count*16+3]==.5f && g.text.colors[original.text.count*16+3]==.5f);
+        assert(shadow.count==9 && shadow.colors[4*16+3]==.5f*settings.trade_shadow.opacity);
+        assert(shadow.colors[0]==0 && shadow.colors[3]==0);
+        const auto rect=[](const CornerGeometry& g) {
+            return std::array{g.positions[0],g.positions[1],g.positions[8*12+9],g.positions[8*12+10]};
+        };
+        const auto bounds=rect(shadow);
+        for(float offset:{-3.f,0.f,3.f}) {
+            auto animated=original;CornerGeometry moving_shadow;
+            AddTradePrompt(animated,moving_shadow,settings,*image,anchor,.5f,offset);
+            const auto check_motion=[&](const auto& before,const auto& after,unsigned first) {
+                assert(after.count==before.count && after.colors==before.colors);
+                for(unsigned i=0;i<before.count*12;++i) {
+                    const float dy=i>=first*12 && i%3==1?offset:0.f;
+                    assert(near(after.positions[i],before.positions[i]+dy));
+                }
+            };
+            check_motion(g.icons,animated.icons,original.icons.count+1);
+            assert(g.text.positions==animated.text.positions);
+            assert(shadow.positions==moving_shadow.positions);
+        }
+        auto custom=settings;
+        custom.trade_shadow={2,.5f,.8f,13,-7};
+        auto scaled=original;
+        CornerGeometry resized;
+        AddTradePrompt(scaled,resized,custom,*image,anchor,.5f);
+        const auto box=rect(resized);
+        assert(near(box[2]-box[0],2*(bounds[2]-bounds[0])));
+        assert(near(box[3]-box[1],.5f*(bounds[3]-bounds[1])));
+        assert(near((box[0]+box[2]-bounds[0]-bounds[2])*.5f,13));
+        assert(near((box[1]+box[3]-bounds[1]-bounds[3])*.5f,-7));
+        assert(resized.colors[4*16+3]==.4f && scaled.icons.positions==g.icons.positions && scaled.text.positions==g.text.positions);
+        custom=settings;custom.trade.x=13;custom.trade.y=-7;custom.trade_scale_x=1.5f;custom.trade_scale_y=.5f;
+        auto shifted=original;CornerGeometry shifted_shadow;
+        AddTradePrompt(shifted,shifted_shadow,custom,*image,anchor,.5f);
+        const unsigned start=original.icons.count*12;
+        assert(near(shifted.icons.positions[start],anchor[0]+13+(g.icons.positions[start]-anchor[0])*1.5f));
+        assert(near(shifted.icons.positions[start+1],anchor[1]+2-7+(g.icons.positions[start+1]-anchor[1]-2)*.5f));
+        custom.trade_shadow.opacity=0;
+        auto clear=original;CornerGeometry hidden;
+        AddTradePrompt(clear,hidden,custom,*image,anchor,1);
+        assert(!hidden.count && clear.icons.count==g.icons.count);
+        clear=original;AddTradePrompt(clear,hidden,settings,*image,anchor,0);
+        assert(!hidden.count && clear.icons.count==original.icons.count);
+    }
     ControlSwap::shoulders=true;
     const auto swapped=UnboundedGeometry(settings,*image);
     assert(swapped.icons.count==5 && swapped.text.count==57);
@@ -542,7 +610,52 @@ int main(int argc,char** argv) {
         // continue with the original prompt sequence.
         assets.store(std::shared_ptr<const Assets>(std::make_shared<Assets>(*image)));
         SetLayout(Layout{},false);
-        m.words[0x5066f8+0x20]=source;m.words[0x5066f8+0x34]=0;m.words[0x506cb0+0x38]=2;
+        m.words[0x5066f8+0x20]=source;
+        // The shadow draws before the prompt, then fades at the last eligible
+        // cell when the cursor leaves it and the dungeon map comes into view.
+        Hook trading;
+        trading.trade_fade.Advance(1000,true);
+        trading.navigation.Advance(1000,Layout{},true);
+        regs=saved;trading.Begin(m,regs,PauseMenu::Sites[19].pc,true,101000,1,-3.f);
+        const auto last_anchor=trading.trade_anchor;
+        const auto base_anchor=TradePromptAnchor(1,PauseMenu::GetLayout());
+        assert(near(last_anchor[1],base_anchor[1]-3.f*PauseMenu::GetLayout()[PauseMenu::Items].scale));
+        assert(trading.corner.Pending() && !trading.icons.Pending() && trading.corner_geometry.count==9);
+        Pair resting;
+        CornerGeometry resting_shadow;
+        AddTradePrompt(resting,resting_shadow,Layout{},*image,last_anchor,1);
+        const auto arrow_y=(trading.buttons.count-1)*12+1;
+        // After 100 ms the shared 4 px, 1 Hz triangle wave has risen 0.8 px.
+        assert(near(trading.buttons.positions[arrow_y],resting.icons.positions[13]-.8f));
+        assert(near(trading.buttons.positions[arrow_y-12],resting.icons.positions[1]));
+        assert(near(trading.corner_geometry.positions[1],resting_shadow.positions[1]));
+        const auto origin=trading.corner_geometry.positions[0];
+        const auto finish_draw=[&] {
+            // A failed allocation returns through each pending layer.
+            for(unsigned step=0;step<4 && trading.Pending();++step){regs[0]=0;trading.Resume(m,regs);}
+            assert(!trading.Pending());
+        };
+        finish_draw();
+        m.words[0x5066f8+0x34]=0;m.words[0x506cb0+0x38]=2;
+        regs=saved;trading.Begin(m,regs,PauseMenu::Sites[19].pc,true,151000);
+        assert(trading.shadow.Pending() && trading.trade_anchor==last_anchor);
+        assert(trading.corner_geometry.count==153 && trading.corner_geometry.positions[144*12]==origin);
+        assert(near(trading.corner_geometry.colors[148*16+3],.5f*Layout{}.trade_shadow.opacity));
+        finish_draw();
+        regs=saved;trading.Begin(m,regs,PauseMenu::Sites[19].pc,true,201000);
+        assert(trading.corner_geometry.count==144 && trading.trade_fade.alpha==0);
+        finish_draw();
+        // Close while the prompt is fully visible, then reopen before the usual fade ends.
+        m.words[0x5066f8+0x34]=2;m.words[0x506cb0+0x38]=0;
+        regs=saved;trading.Begin(m,regs,PauseMenu::Sites[19].pc,true,301000,1);
+        assert(trading.trade_fade.alpha==1);finish_draw();
+        const auto open_menu=m.words[0x54ac4c];m.words[0x54ac4c]=0;
+        regs=saved;trading.Begin(m,regs,PauseMenu::Sites[19].pc,true,301001,1);
+        assert(!trading.Pending() && !trading.trade_tail && trading.trade_fade.alpha==0 && !trading.corner_geometry.count);
+        m.words[0x54ac4c]=open_menu;
+        regs=saved;trading.Begin(m,regs,PauseMenu::Sites[19].pc,true,317000,1);
+        assert(trading.trade_fade.alpha==0 && !trading.corner_geometry.count);finish_draw();
+        m.words[0x5066f8+0x34]=0;m.words[0x506cb0+0x38]=2;
         Hook navigation_hook;regs=saved;
         navigation_hook.Begin(m,regs,PauseMenu::Sites[19].pc,true,1000);
         assert(navigation_hook.shadow.Pending() && !navigation_hook.icons.Pending());

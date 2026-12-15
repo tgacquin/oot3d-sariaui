@@ -43,6 +43,19 @@ int main(int argc,char** argv) {
         }
         m.words[selected]=page==2?0:3;state.Track(m,1300000);m.words[selected]=page==2?1:2;
         reset();state.Apply(m,r,1400000);assert(std::abs(m.F(sp+16)-m.F(sp+4)-42)<.0001f);
+        if(page==0) {
+            for(float duration:{0.f,1.f}) {
+                layout.selection_grow_seconds=duration;PauseMenu::SetLayout(layout,false);
+                for(float offset:{0.f,-3.f,-1.5f,0.f}) {
+                    reset();state.Apply(m,r,1400000,offset);
+                    assert(m.F(sp+4)==15 && m.F(sp+16)==67);
+                    assert((m.F(sp+8)-25)*PauseMenu::Scale==offset);
+                    assert((m.F(sp+32)-77)*PauseMenu::Scale==offset);
+                }
+                reset();state.Apply(m,r,1550000);assert(m.F(sp+4)==15 && m.F(sp+8)==25);
+            }
+            layout.selection_grow_seconds=.2f;PauseMenu::SetLayout(layout,false);
+        }
         r[7]=3;reset();const auto unrelated=m.words;state.Apply(m,r,1400000);assert(m.words==unrelated);
         m.words[0x54ac4c]=0;state.Track(m,1500000);assert(state.selections[page].owner==0);m.words[0x54ac4c]=0x01000000;
     }

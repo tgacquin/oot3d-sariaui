@@ -4,7 +4,7 @@
 namespace OOT3D::PauseSelection {
 using TitleScreen::U32;
 struct State {
-    struct Selection {U32 owner=0,index=~0u;std::int64_t start=0;};
+    struct Selection {U32 owner=0,index=~0u;std::int64_t start=0;bool full_size=false;};
     std::array<Selection,3> selections{};
     template<class M> void Track(M& m,std::int64_t now) {
         if(!PauseMenu::Active(m) || PauseMenu::Closing(m)) {selections={};return;}
@@ -28,13 +28,13 @@ struct State {
         const float t=std::clamp(float(elapsed)/1000000.f/std::clamp(duration,.001f,1.f),0.f,1.f);
         return (42.f+(enlarged-42.f)*t*t*(3-2*t))/enlarged;
     }
-    template<class M,class R> void Apply(M& m,R& r,std::int64_t now) {
+    template<class M,class R> void Apply(M& m,R& r,std::int64_t now,std::optional<float> item_hop={}) {
         r[0]=m.Read(r[4]+0x10c).value_or(0); // Native LDR at 2eb494.
         Track(m,now);
         const float duration=PauseMenu::GetLayout().selection_grow_seconds;
-        if(!std::isfinite(duration) || duration<=0)return;
+        if(!item_hop && (!std::isfinite(duration) || duration<=0))return;
         for(unsigned page=0;page<selections.size();++page) {
-            const auto& s=selections[page];
+            auto& s=selections[page];
             if(!s.owner || r[4]!=s.owner || r[7]!=s.index || s.index>=64)continue;
             std::array<float,12> v;
             if(!TitleScreen::ReadFloats(m,r[13]+4,v))return;
@@ -45,10 +45,14 @@ struct State {
             const float enlarged=page==1?50.f:52.f;
             if(v[3]-v[0]!=enlarged || v[7]-v[1]!=enlarged || v[4]!=v[1] ||
                v[6]!=v[0] || v[9]!=v[3] || v[10]!=v[7])return;
-            const float scale=Scale(now-s.start,duration,enlarged),cx=(v[0]+v[3])*.5f,cy=(v[1]+v[7])*.5f;
+            const bool swapping=page==0 && item_hop.has_value();
+            if(swapping)s.full_size=true;
+            const float dy=swapping?*item_hop/PauseMenu::Scale:0.f;
+            const float scale=s.full_size?1.f:Scale(now-s.start,duration,enlarged);
+            const float cx=(v[0]+v[3])*.5f,cy=(v[1]+v[7])*.5f;
             for(unsigned i=0;i<12;i+=3) {
                 m.Write(r[13]+4+i*4,std::bit_cast<U32>(cx+(v[i]-cx)*scale));
-                m.Write(r[13]+8+i*4,std::bit_cast<U32>(cy+(v[i+1]-cy)*scale));
+                m.Write(r[13]+8+i*4,std::bit_cast<U32>(cy+(v[i+1]-cy)*scale+dy));
             }
             return;
         }

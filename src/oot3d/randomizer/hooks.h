@@ -2,6 +2,7 @@
 #pragma once
 #include "oot3d/randomizer/service.h"
 #include "oot3d/randomizer/activity.h"
+#include "oot3d/randomizer/trade_items.h"
 #include "oot3d/remote_names.h"
 #include "oot3d/multiplayer_startup.h"
 #include "oot3d/randomizer/room_import.h"
@@ -37,6 +38,7 @@ inline void ResetProcess() {
     ClearRoomFiles();
     FileStatus::Publish();
     RestoreDifficulty(); creation_chime=false;
+    TradeItems::hover=0;
     active = false; process_epoch.fetch_add(1); code_epoch.fetch_add(1);
     new_slot = 3; new_name_seen=false; SetCurrent(nullptr); CancelPreparation();
 }
@@ -59,6 +61,8 @@ inline const auto& InvalidationRanges() {
         std::vector<std::pair<std::uint32_t,std::uint32_t>> spans;
         for(const auto& patch:Data().patches)if(patch.address<0x4cc000)
             spans.emplace_back(patch.address & ~3u,(patch.address+patch.bytes.size()+3)&~3u);
+        spans.emplace_back(TradeMenuSite.pc,TradeMenuSite.pc+4);
+        spans.emplace_back(TradeItems::SoundPlayerSite.pc,TradeItems::SoundPlayerSite.pc+4);
         spans.emplace_back(ResourceResultSite.pc,ResourceResultSite.pc+4);
         spans.emplace_back(ObjectArchiveSite.pc,ObjectArchiveSite.pc+4);
         spans.emplace_back(GuestBase,GuestEnd);
@@ -77,6 +81,9 @@ inline std::uint32_t Instruction(std::uint32_t pc, std::uint32_t word) {
     for (unsigned i = 0; i < Sites.size(); ++i)
         if (pc == Sites[i].pc && word == Sites[i].instruction) return 0xef000000 | (FirstSVC + 6 + i);
     if (active.load()) {
+        if(pc==TradeMenuSite.pc && word==TradeMenuSite.instruction)return 0xef000000|TradeItems::SVC;
+        if(pc==TradeItems::SoundPlayerSite.pc && word==TradeItems::SoundPlayerSite.instruction)
+            return 0xef000000|TradeItems::SoundPlayerSVC;
         for(const auto& hook:Data().reward_hooks)
             if(pc==hook.address && word==hook.instruction)
                 return 0xea000000|(((hook.target-pc-8)>>2)&0xffffff);
@@ -97,6 +104,12 @@ template<class M> bool CodeMatches(M& m) {
     for (const auto& site : Sites)
         if (m.Read(site.pc) != site.instruction || m.Read(site.pc + 4) != site.following) return false;
     return m.Read(0x449a0c) == 0x587958 && m.Read(0x447348) == 0x55bec0 &&
+        m.Read(TradeMenuSite.pc)==TradeMenuSite.instruction &&
+        m.Read(TradeMenuSite.pc+4)==TradeMenuSite.following && m.Read(TradeItems::RegisterSprite)==0xe92d4070 &&
+        m.Read(TradeItems::RefreshSelection)==0xe92d43f0 && m.Read(0x4301c4)==0xebfd14ac &&
+        m.Read(TradeItems::SoundPlayerSite.pc)==TradeItems::SoundPlayerSite.instruction &&
+        m.Read(TradeItems::SoundPlayerSite.pc+4)==TradeItems::SoundPlayerSite.following &&
+        m.Read(MasterQuest::RandomizerToggleVolume)==0x3f400000 &&
         m.Read(ObjectArchiveSite.pc)==ObjectArchiveSite.instruction &&
         m.Read(ObjectArchiveSite.pc+4)==ObjectArchiveSite.following;
 }
@@ -148,6 +161,7 @@ struct Hook {
         if (!package) return;
         Activity::SetGame({});
         MultiplayerStartup::phase=MultiplayerStartup::Phase::Idle;
+        TradeItems::hover=0;
         active = false; RestoreDifficulty();
         multiplayer_stage=-2;multiplayer_peers=0;multiplayer_error=0;multiplayer_command=0;
         for (auto it = backups.rbegin(); it != backups.rend(); ++it) WriteBytes(m, it->address, it->bytes);

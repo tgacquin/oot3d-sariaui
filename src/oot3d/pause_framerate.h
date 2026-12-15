@@ -221,7 +221,8 @@ struct Hook {
     }
 
     template<class M,class R,class F>
-    void Handle(M& m,R& r,F& f,U32& cpsr,unsigned site,std::int64_t now=0) {
+    void Handle(M& m,R& r,F& f,U32& cpsr,unsigned site,std::int64_t now=0,
+                std::optional<float> item_hop={}) {
         if(site==47) {
             // State 20 waits four ticks for HUD offsets before it opens Map.
             // Finish the remaining native steps in this update, then let the
@@ -300,7 +301,7 @@ struct Hook {
             return;
         }
         if(site==0)selection.Track(m,now);
-        if(site==34){selection.Apply(m,r,now);return;}
+        if(site==34){selection.Apply(m,r,now,item_hop);return;}
         const bool custom_options=SaveMenu::on_top.load() && SaveMenu::OptionsActive(m);
         if(site==30) {
             r[3]=0;

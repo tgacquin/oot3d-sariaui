@@ -15,6 +15,9 @@ namespace OOT3D::PausePrompts {
 struct Pose {float x=0,y=0,scale=1;};
 struct Prompt {Pose group{},button{};};
 struct Row {Pose pose{};float spacing=8;};
+struct TradeShadow {
+    float width=1,height=1,opacity=.55f,x=0,y=0;
+};
 struct NavigationShadow {
     bool enabled=true;
     float x=0,y=0,width=64,height=100,opacity=.45f,softness=.7f;
@@ -24,6 +27,9 @@ constexpr unsigned ZLText=PromptCount, ZRText=ZLText+1, SlashText=ZRText+1;
 struct Layout {
     bool enabled=true;
     Row lower{};
+    Pose trade{};
+    TradeShadow trade_shadow{};
+    float trade_scale_x=1,trade_scale_y=1;
     float scale=1,icon_scale=1,letter_spacing=1;
     float navigation_distance=4, navigation_speed=1; // Total travel in pixels; cycles per second.
     NavigationShadow map_navigation_shadow{};
@@ -48,16 +54,16 @@ inline const char* Label(unsigned i) {
 }
 constexpr unsigned FileSelectText=SlashText+1, FileBackText=FileSelectText+1;
 constexpr unsigned SongsText=FileBackText+1, CancelText=SongsText+1;
-constexpr unsigned OkayText=CancelText+1;
-constexpr std::array<std::string_view,17> Text{"Choose","Return","Move cursor","Return",
-    "- Equip to I","- Equip to II","Change tab","Map","Items","ZL","ZR","/","Select","Back","Songs","Cancel","OK"};
-inline constexpr std::array<std::array<std::u32string_view,17>,3> LocalizedText{{
+constexpr unsigned OkayText=CancelText+1, TradeText=OkayText+1;
+constexpr std::array<std::string_view,18> Text{"Choose","Return","Move cursor","Return",
+    "- Equip to I","- Equip to II","Change tab","Map","Items","ZL","ZR","/","Select","Back","Songs","Cancel","OK","Next item"};
+inline constexpr std::array<std::array<std::u32string_view,18>,3> LocalizedText{{
     {U"Choose",U"Return",U"Move cursor",U"Return",U"- Equip to I",U"- Equip to II",
-     U"Change tab",U"Map",U"Items",U"ZL",U"ZR",U"/",U"Select",U"Back",U"Songs",U"Cancel",U"OK"},
+     U"Change tab",U"Map",U"Items",U"ZL",U"ZR",U"/",U"Select",U"Back",U"Songs",U"Cancel",U"OK",U"Next item"},
     {U"Choisir",U"Retour",U"Déplacer",U"Retour",U"- Équiper I",U"- Équiper II",
-     U"Changer d'onglet",U"Carte",U"Objets",U"ZL",U"ZR",U"/",U"Choisir",U"Retour",U"Chants",U"Annuler",U"OK"},
+     U"Changer d'onglet",U"Carte",U"Objets",U"ZL",U"ZR",U"/",U"Choisir",U"Retour",U"Chants",U"Annuler",U"OK",U"Objet suivant"},
     {U"Elegir",U"Volver",U"Mover cursor",U"Volver",U"- Asignar a I",U"- Asignar a II",
-     U"Cambiar pestaña",U"Mapa",U"Objetos",U"ZL",U"ZR",U"/",U"Elegir",U"Atrás",U"Canciones",U"Cancelar",U"Aceptar"}
+     U"Cambiar pestaña",U"Mapa",U"Objetos",U"ZL",U"ZR",U"/",U"Elegir",U"Atrás",U"Canciones",U"Cancelar",U"Aceptar",U"Siguiente objeto"}
 }};
 inline std::mutex mutex;
 inline Layout layout{};

@@ -34,6 +34,7 @@ struct Env : Dynarmic::A32::UserCallbacks {
     unsigned host_writes=0;
     bool check_price_hooks=false;
     U32 stop_at=Stop;
+    R::TradeItems::Hook trade_items;
     std::function<void()> setup;
     std::function<void(unsigned)> menu_svc;
     std::map<U32,std::function<void()>> mocks;
@@ -68,6 +69,12 @@ struct Env : Dynarmic::A32::UserCallbacks {
     std::uint64_t GetTicksRemaining() override {return remaining;}
     void CallSVC(U32 svc) override {
         auto& r=cpu->Regs();
+        if(svc==R::TradeItems::SoundPlayerSVC) {trade_items.SelectSoundPlayer(*this,r);return;}
+        if(svc==R::TradeItems::SVC) {
+            U32 cpsr=cpu->Cpsr(),fpscr=cpu->Fpscr();
+            trade_items.Handle(*this,r,cpu->ExtRegs(),cpsr,fpscr,1000);
+            cpu->SetCpsr(cpsr);cpu->SetFpscr(fpscr);return;
+        }
         if(!svc) {stopped=true;cpu->HaltExecution();return;}
         if(svc==3) {mocks.at(r[15]-4)();r[15]=r[14];return;}
         if(svc==2) {assert(mock);mock();r[15]=r[14];return;}
@@ -119,6 +126,7 @@ struct Env : Dynarmic::A32::UserCallbacks {
         auto symbol=R::Data().Find(name);assert(symbol.address);Run(symbol.address,a,b,c);
     }
 };
+#include "trade_items_check.h"
 #include "hook_abi_check.h"
 #include "expanded_runtime_check.h"
 #include "room_import_check.h"
@@ -180,6 +188,9 @@ static void CheckHookRouting() {
 
 int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);
+    if(argc==3 && std::string_view(argv[1])=="--check-trade-items") {
+        CheckTradeItems(argv[2]);return 0;
+    }
     if(argc==2 && std::string_view(argv[1])=="--check-hook-routing") {
         CheckHookRouting();
         return 0;

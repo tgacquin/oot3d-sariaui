@@ -35,6 +35,7 @@
 #include "oot3d/difficulty.h"
 #include "oot3d/rumble.h"
 #include "oot3d/randomizer/service.h"
+#include "oot3d/randomizer/trade_items.h"
 #include "oot3d/randomizer/presets.h"
 #include "oot3d/randomizer/activity.h"
 #include "audio_core/hle/accuracy.h"
@@ -44,7 +45,7 @@
 #include "oot3d/remote_names_layout.h"
 #include "oot3d/input.h"
 #include "oot3d/dpad_input.h"
-#include "oot3d/pause_prompt_layout.h"
+#include "oot3d/trade_prompt_settings.h"
 #include "oot3d/file_select.h"
 #include "oot3d/ocarina_layout.h"
 #include "oot3d/hud_buttons.h"
@@ -1170,22 +1171,24 @@ void GMainWindow::InitializeHotkeys() {
     connect_shortcut(QStringLiteral("Toggle Screen Layout"), &GMainWindow::ToggleScreenLayout);
     connect_shortcut(QStringLiteral("Exit Fullscreen"), &GMainWindow::ExitFullscreen);
 #ifdef ENABLE_OOT3D_PRESENTATION
-    auto* minimap_hotkey=hotkey_registry.GetHotkey(main_window,QStringLiteral("Toggle Minimap"),this);
-    minimap_hotkey->setAutoRepeat(false);
-    connect(minimap_hotkey,&QShortcut::activated,this,[this] {
-        if(emulation_running && emu_thread && emu_thread->IsRunning() &&
-           QGuiApplication::applicationState()==Qt::ApplicationActive &&
-           !QApplication::activeModalWidget() && !OOT3D::visible.load())
-            OOT3D::MinimapControl::RequestToggle();
-    });
-    auto* look_hotkey=hotkey_registry.GetHotkey(main_window,QStringLiteral("First-Person View"),this);
-    look_hotkey->setAutoRepeat(false);
-    connect(look_hotkey,&QShortcut::activated,this,[this] {
-        if(emulation_running && emu_thread && emu_thread->IsRunning() &&
-           QGuiApplication::applicationState()==Qt::ApplicationActive &&
-           !QApplication::activeModalWidget() && !OOT3D::visible.load())
-            OOT3D::DPad::RequestLook();
-    });
+    const auto connect_stick_click=[&](const QString& action,void (*gameplay)()) {
+        auto* hotkey=hotkey_registry.GetHotkey(main_window,action,this);
+        hotkey->setAutoRepeat(false);
+        connect(hotkey,&QShortcut::activated,this,[this,gameplay] {
+            if(!emulation_running || !emu_thread || !emu_thread->IsRunning() ||
+               QGuiApplication::applicationState()!=Qt::ApplicationActive ||
+               QApplication::activeModalWidget() || OOT3D::visible.load())return;
+            using OOT3D::Interpolation::MenuPage;
+            const auto page=OOT3D::Interpolation::menu_page.load();
+            if(OOT3D::Randomizer::active && page!=MenuPage::None) {
+                if(page==MenuPage::Items)OOT3D::Randomizer::TradeItems::Click();
+                return;
+            }
+            gameplay();
+        });
+    };
+    connect_stick_click(QStringLiteral("Toggle Minimap"),OOT3D::MinimapControl::RequestToggle);
+    connect_stick_click(QStringLiteral("First-Person View"),OOT3D::DPad::RequestLook);
 #endif
 
     connect_shortcut(QStringLiteral("Toggle Per-Application Speed"), [&] {
@@ -1937,6 +1940,14 @@ void GMainWindow::ConnectWidgetEvents() {
     prompt_layout.lower.pose={read_pause_float(QStringLiteral("PausePrompts/lower/x"),0,-400,400),
         read_pause_float(QStringLiteral("PausePrompts/lower/y"),0,-240,240),
         read_pause_float(QStringLiteral("PausePrompts/lower/scale"),1,.1f,4)};
+    const auto trade_settings_path=qEnvironmentVariable("OOT3D_TRADE_PROMPT_SETTINGS");
+    auto* trade_config=trade_settings_path.isEmpty()?oot_editor_config:
+        new QSettings(trade_settings_path,QSettings::IniFormat,this);
+    const auto trade_settings=std::make_shared<OOT3D::PausePrompts::TradePromptSettings>(*trade_config);
+    trade_settings->Load(prompt_layout);
+    connect(qApp,&QCoreApplication::aboutToQuit,this,[trade_settings] {
+        trade_settings->Save(OOT3D::PausePrompts::GetLayout());
+    });
     prompt_layout.lower.spacing=read_pause_float(QStringLiteral("PausePrompts/lower/spacing"),8,-20,100);
     for(unsigned i=0;i<prompt_layout.prompts.size();++i) {
         const auto prefix=QStringLiteral("PausePrompts/")+
@@ -2419,7 +2430,7 @@ void GMainWindow::ConnectWidgetEvents() {
     oot_rumble_timer->start(16);
     auto* oot_settings_timer = new QTimer(this);
     if (OOT3D::IsPlayerBuild()) AutoConfigureController(system, *config);
-    connect(oot_settings_timer, &QTimer::timeout, this, [this, oot_editor_config, save_game_controls, controller_ticks=0u]() mutable {
+    connect(oot_settings_timer, &QTimer::timeout, this, [this, oot_editor_config, trade_settings, save_game_controls, controller_ticks=0u]() mutable {
         save_game_controls();
         if (OOT3D::IsPlayerBuild() && controller_ticks++ % 15 == 0)
             AutoConfigureController(system, *config);
@@ -2767,6 +2778,7 @@ void GMainWindow::ConnectWidgetEvents() {
             oot_editor_config->setValue(QStringLiteral("PausePrompts/lower/x"),prompts.lower.pose.x);
             oot_editor_config->setValue(QStringLiteral("PausePrompts/lower/y"),prompts.lower.pose.y);
             oot_editor_config->setValue(QStringLiteral("PausePrompts/lower/scale"),prompts.lower.pose.scale);
+            trade_settings->Save(prompts);
             oot_editor_config->setValue(QStringLiteral("PausePrompts/lower/spacing"),prompts.lower.spacing);
             for(unsigned i=0;i<prompts.prompts.size();++i) {
                 const auto prefix=QStringLiteral("PausePrompts/")+

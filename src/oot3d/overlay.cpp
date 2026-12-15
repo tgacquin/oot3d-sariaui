@@ -2311,6 +2311,26 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             }
                             if(ImGui::BeginTabItem("Items")) {
                                 part_controls(PauseMenu::Items);
+                                if(ImGui::TreeNode("Trade item prompt")) {
+                                    ImGui::TextUnformatted("Position relative to the hovered item");
+                                    edited|=pose_controls(prompts.trade);
+                                    edited|=ImGui::DragFloat("Scale X",&prompts.trade_scale_x,.005f,.1f,4,"%.3fx",ImGuiSliderFlags_AlwaysClamp);
+                                    edited|=ImGui::DragFloat("Scale Y",&prompts.trade_scale_y,.005f,.1f,4,"%.3fx",ImGuiSliderFlags_AlwaysClamp);
+                                    if(ImGui::TreeNode("Shadow")) {
+                                        auto& shadow=prompts.trade_shadow;
+                                        edited|=ImGui::DragFloat("Width",&shadow.width,.01f,.1f,4,"%.2fx",ImGuiSliderFlags_AlwaysClamp);
+                                        edited|=ImGui::DragFloat("Height",&shadow.height,.01f,.1f,4,"%.2fx",ImGuiSliderFlags_AlwaysClamp);
+                                        edited|=ImGui::SliderFloat("Opacity",&shadow.opacity,0,1,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+                                        edited|=ImGui::DragFloat("X offset",&shadow.x,.1f,-400,400,"%.1f px",ImGuiSliderFlags_AlwaysClamp);
+                                        edited|=ImGui::DragFloat("Y offset",&shadow.y,.1f,-240,240,"%.1f px",ImGuiSliderFlags_AlwaysClamp);
+                                        if(ImGui::Button("Reset shadow")) {shadow={};edited=true;}
+                                        ImGui::TreePop();
+                                    }
+                                    if(ImGui::Button("Reset prompt")) {
+                                        prompts.trade={};prompts.trade_scale_x=prompts.trade_scale_y=1;prompts.trade_shadow={};edited=true;
+                                    }
+                                    ImGui::TreePop();
+                                }
                                 if(ImGui::TreeNode("Arrow selection panel shadow")) {
                                     auto& shadow=layout.arrow_shadow;
                                     changed|=ImGui::Checkbox("Enabled",&shadow.enabled);
@@ -2592,7 +2612,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                         if(ImGui::TreeNode("Navigation button animation")) {
                                             edited|=ImGui::SliderFloat("Distance",&prompts.navigation_distance,0,30,"%.1f px",ImGuiSliderFlags_AlwaysClamp);
                                             edited|=ImGui::SliderFloat("Speed",&prompts.navigation_speed,0,5,"%.2f cycles/s",ImGuiSliderFlags_AlwaysClamp);
-                                            ImGui::TextWrapped("Shared by Items → Map and Map → Items. Distance is total vertical travel. Set distance or speed to zero to stop. Captions stay still.");
+                                            ImGui::TextWrapped("The tab prompts and the arrow above the trade stick icon share this animation. Distance sets total vertical travel. Set distance or speed to zero to stop.");
                                             if(ImGui::Button("Reset animation")) {prompts.navigation_distance=PausePrompts::Layout{}.navigation_distance;prompts.navigation_speed=PausePrompts::Layout{}.navigation_speed;edited=true;}
                                             ImGui::TreePop();
                                         }

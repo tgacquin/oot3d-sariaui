@@ -40,13 +40,14 @@ template<unsigned Capacity> struct QuadGeometry {
         std::fill_n(colors.begin()+count*16,16,1.f);++count;
     }
 };
-using Geometry=QuadGeometry<6>;
+using Geometry=QuadGeometry<8>;
 using TextGeometry=QuadGeometry<96>;
 struct Pair {Geometry icons;TextGeometry text;};
 inline float SafeLeft() {return (Widescreen::Active()?(400-240*Widescreen::Aspect)/2:0)+6;}
 // Fit rendered geometry, never the persisted editor pose. Move first; uniformly
 // reduce only a group wider/taller than the available viewport. UVs stay intact.
-template<class I,class T> void KeepMeshesOnScreen(I& icons,T& text,unsigned icons_begin=0,unsigned text_begin=0) {
+struct PromptBounds {float x=0,y=0,width=0,height=0;};
+template<class I,class T> PromptBounds KeepMeshesOnScreen(I& icons,T& text,unsigned icons_begin=0,unsigned text_begin=0) {
     float left=INFINITY,top=INFINITY,right=-INFINITY,bottom=-INFINITY;
     const auto measure=[&](const auto& g,unsigned begin) {
         for(unsigned q=begin;q<g.count;++q)for(unsigned v=0;v<4;++v) {
@@ -56,7 +57,7 @@ template<class I,class T> void KeepMeshesOnScreen(I& icons,T& text,unsigned icon
         }
     };
     measure(icons,icons_begin);measure(text,text_begin);
-    if(!std::isfinite(left) || right<=left || bottom<=top)return;
+    if(!std::isfinite(left) || right<=left || bottom<=top)return {};
     const float lo=SafeLeft(),hi=400-lo;
     const float scale=std::min({1.f,(hi-lo)/(right-left),236.f/(bottom-top)});
     const float x=std::clamp(left,lo,hi-(right-left)*scale);
@@ -69,6 +70,7 @@ template<class I,class T> void KeepMeshesOnScreen(I& icons,T& text,unsigned icon
         }
     };
     move(icons,icons_begin);move(text,text_begin);
+    return {x,y,(right-left)*scale,(bottom-top)*scale};
 }
 inline void KeepOnScreen(Pair& pair,unsigned icons_begin=0,unsigned text_begin=0) {
     KeepMeshesOnScreen(pair.icons,pair.text,icons_begin,text_begin);
@@ -165,6 +167,94 @@ struct NavigationBob {
         return float(triangle*layout.navigation_distance*.5);
     }
 };
+inline void AddLabel(Pair& out,const Layout& layout,const Assets& assets,unsigned row,
+                     float left,float top,float sx,float sy) {
+    // Tighten spacing by moving whole glyphs, preserving their shape
+    // and native shadow. Auxiliary labels use this same font/material.
+    for(unsigned j=0;j<assets.glyphs[row].size();++j) {
+        const auto glyph=assets.glyphs[row][j];
+        if(!glyph.width || glyph.x<1 || glyph.x+glyph.width+1>TextWidth)continue;
+        const float start=glyph.x-1;
+        const float shift=j*(layout.letter_spacing-float(assets.native_spacing));
+        out.text.Add(left+(start+shift)*.75f*sx,top,
+            (glyph.width+2)*.75f*sx,15*sy,
+            start/TextWidth,(row*TextRowHeight+.5f)/TextHeight,
+            (start+glyph.width+2)/TextWidth,(row*TextRowHeight+19.5f)/TextHeight);
+    }
+}
+// The grid and the four equipped slots have different native centers and editor poses.
+using TradeAnchor=std::array<float,2>;
+inline TradeAnchor TradePromptAnchor(unsigned index,const PauseMenu::Layout& poses,float item_hop=0) {
+    const bool slot=index%6==5;
+    const auto part=slot?PauseMenu::Slots:PauseMenu::Items;
+    const auto center=slot?PauseMenu::SlotCenter(index/6,poses):
+        std::array{32.f+48*(index%6),28.f+48*(index/6)};
+    const auto point=PauseMenu::AnimatedMove(center[0],center[1],part,poses[part]);
+    const float scale=poses[part].scale*(slot?poses.slot_content_scale:1.f);
+    return {200+(point[0]-160)*PauseMenu::Scale,
+            120+PauseMenu::OffsetY+(point[1]-120)*PauseMenu::Scale+(26*PauseMenu::Scale+item_hop)*scale};
+}
+// The map corner and fading trade prompt can share a draw on a tab change.
+using CornerGeometry=QuadGeometry<144+9>;
+inline void AddTradePrompt(Pair& out,CornerGeometry& backdrop,const Layout& layout,const Assets& assets,
+                           TradeAnchor anchor,float trade_alpha,float navigation_y=0) {
+    if(trade_alpha<=0 || !Valid(layout.trade) ||
+       !(layout.trade_scale_x>=.1f && layout.trade_scale_x<=4 &&
+         layout.trade_scale_y>=.1f && layout.trade_scale_y<=4))return;
+    const auto ib=out.icons.count,tb=out.text.count;
+    const float sx=layout.scale*layout.trade.scale*layout.trade_scale_x;
+    const float sy=layout.scale*layout.trade.scale*layout.trade_scale_y;
+    const float bx=sx*layout.icon_scale,by=sy*layout.icon_scale;
+    const float width=18*bx+LabelWidth(assets,TradeText,layout.letter_spacing)*sx;
+    const float x=anchor[0]+layout.trade.x-width/2;
+    const float y=anchor[1]+2+layout.trade.y+4*by;
+    out.icons.Add(x,y,16*bx,16*by,128.5f/IconWidth,127.5f/IconHeight,143.5f/IconWidth,112.5f/IconHeight);
+    // Small native down arrow above the Circle Pad indicates pressing it in.
+    out.icons.Add(x+5*bx,y-4*by,6*bx,6*by,192.5f/IconWidth,47.5f/IconHeight,207.5f/IconWidth,32.5f/IconHeight);
+    AddLabel(out,layout,assets,TradeText,x+18*bx,y+.5f*sy,sx,sy);
+    for(unsigned i=ib*16+3;i<out.icons.count*16;i+=4)out.icons.colors[i]=trade_alpha;
+    for(unsigned i=tb*16+3;i<out.text.count*16;i+=4)out.text.colors[i]=trade_alpha;
+    const auto bounds=KeepMeshesOnScreen(out.icons,out.text,ib,tb);
+    // Fit the resting group first so the idle arrow never shifts its caption or shadow.
+    if(out.icons.count==ib+2) {
+        const unsigned top=(ib+1)*12+1;
+        const float dy=std::clamp(navigation_y,2.f-out.icons.positions[top],
+                                  238.f-out.icons.positions[top+6]);
+        for(unsigned v=0;v<4;++v)out.icons.positions[top+v*3]+=dy;
+    }
+    const auto& shadow=layout.trade_shadow;
+    if(bounds.width<=0 || !(shadow.opacity>0 && shadow.opacity<=1) ||
+       !(shadow.width>=.1f && shadow.width<=4 && shadow.height>=.1f && shadow.height<=4) ||
+       !std::isfinite(shadow.x) || !std::isfinite(shadow.y))return;
+    const float w=(bounds.width+12)*shadow.width,h=(bounds.height+8)*shadow.height;
+    const float left=bounds.x+(bounds.width-w)/2+shadow.x,top=bounds.y+(bounds.height-h)/2+shadow.y;
+    const float feather=std::min({6.f,w*.25f,h*.25f});
+    const std::array xs{left,left+feather,left+w-feather,left+w};
+    const std::array ys{top,top+feather,top+h-feather,top+h};
+    for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col) {
+        const auto q=backdrop.count;
+        backdrop.Add(xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row],.5f,.5f,.5f,.5f);
+        for(unsigned v=0;v<4;++v) {
+            const unsigned i=col+(v&1),j=row+(v>>1),c=q*16+v*4;
+            backdrop.colors[c]=backdrop.colors[c+1]=backdrop.colors[c+2]=0;
+            backdrop.colors[c+3]=(i>0 && i<3 && j>0 && j<3)?shadow.opacity*trade_alpha:0;
+        }
+    }
+}
+struct TradeFade {
+    std::optional<std::int64_t> last;
+    float alpha=0;
+    float Advance(std::int64_t now,bool hovered) {
+        // A gap between menu sessions or a state load starts a fresh entrance.
+        if(!last || now<*last || now-*last>200000)alpha=0;
+        else {
+            const float step=float(now-*last)/100000.f;
+            alpha=std::clamp(alpha+(hovered?step:-step),0.f,1.f);
+        }
+        last=now;
+        return alpha;
+    }
+};
 inline Pair MakeGeometry(const Layout& layout,const Assets& assets,Page page=Page::Items,
                          float navigation_y=0,bool gear_equippable=true,bool navigation_enabled=true,bool arrow_chooser=false,bool fit_to_screen=true) {
     Pair out;
@@ -173,18 +263,7 @@ inline Pair MakeGeometry(const Layout& layout,const Assets& assets,Page page=Pag
        !std::isfinite(layout.letter_spacing) || layout.letter_spacing<0 ||
        layout.letter_spacing>8)return out;
     const auto label=[&](unsigned row,float left,float top,float scale) {
-        // Tighten spacing by moving whole glyphs, preserving their shape
-        // and native shadow. Auxiliary labels use this same font/material.
-        for(unsigned j=0;j<assets.glyphs[row].size();++j) {
-            const auto glyph=assets.glyphs[row][j];
-            if(!glyph.width || glyph.x<1 || glyph.x+glyph.width+1>TextWidth)continue;
-            const float start=glyph.x-1;
-            const float shift=j*(layout.letter_spacing-float(assets.native_spacing));
-            out.text.Add(left+(start+shift)*.75f*scale,top,
-                (glyph.width+2)*.75f*scale,15*scale,
-                start/TextWidth,(row*TextRowHeight+.5f)/TextHeight,
-                (start+glyph.width+2)/TextWidth,(row*TextRowHeight+19.5f)/TextHeight);
-        }
+        AddLabel(out,layout,assets,row,left,top,scale,scale);
     };
     const bool map_page=page==Page::Map;
     struct Span {unsigned icons_begin=0,icons_end=0,text_begin=0,text_end=0;float left=0,right=0,scale=1;bool valid=false;};
@@ -379,7 +458,6 @@ inline QuadGeometry<1> MakeNavigationShadow(const Layout& layout,const Assets& a
     for(unsigned i=0;i<4;++i)out.colors[i*4+3]=std::clamp(shadow.opacity,0.f,1.f);
     return out;
 }
-using CornerGeometry=QuadGeometry<144>;
 inline constexpr auto CornerPixels=[] {std::array<U32,64> p{};p.fill(0xffffffff);return p;}();
 inline CornerGeometry MapPromptCorner(const PauseMenu::PromptCorner& v,float screen_width) {
     CornerGeometry g;
@@ -404,7 +482,7 @@ inline CornerGeometry MapPromptCorner(const PauseMenu::PromptCorner& v,float scr
     return g;
 }
 struct Hook {
-    GuestUI::Hook<CornerGeometry,8,8> corner;
+    GuestUI::Hook<CornerGeometry,8,8,0,false,true> corner;
     CornerGeometry corner_geometry;
     GuestUI::Hook<QuadGeometry<1>,NavigationShadowSize,NavigationShadowSize> shadow;
     GuestUI::Hook<Geometry,IconWidth,IconHeight,4> icons;
@@ -416,12 +494,18 @@ struct Hook {
     U32 entry=0,source=0;
     bool bottom_projection=false,shared_dialog=false;
     NavigationBob navigation;
+    TradeFade trade_fade;
+    TradeAnchor trade_anchor{};
+    bool trade_tail=false;
+    template<class M> bool CanDraw(M& m) const {
+        return shared_dialog || Visible(m) || (trade_tail && PauseMenu::Active(m));
+    }
     float save_prompt_alpha=1;
     std::int64_t save_prompt_time=0;
     bool Pending() const {return shadow.Pending() || corner.Pending() || icons.Pending() || text.Pending();}
     bool Drawing() const {return shadow.Drawing() || corner.Drawing() || icons.Drawing() || text.Drawing();}
     template<class M,class R> void BeginCorner(M& m,R& r) {
-        if(!image || !(shared_dialog || Visible(m)))return;
+        if(!image || !CanDraw(m))return;
         corner.Begin(m,r,entry,corner_geometry,CornerPixels,source);
         if(!corner.Pending())icons.Begin(m,r,entry,buttons,image->icons,source);
     }
@@ -431,10 +515,10 @@ struct Hook {
             if(!shadow.Pending())BeginCorner(m,r);
         } else if(corner.Pending()) {
             corner.Resume(m,r);
-            if(!corner.Pending() && image && (shared_dialog || Visible(m)))icons.Begin(m,r,entry,buttons,image->icons,source);
+            if(!corner.Pending() && image && CanDraw(m))icons.Begin(m,r,entry,buttons,image->icons,source);
         } else if(icons.Pending()) {
             icons.Resume(m,r);
-            if(!icons.Pending() && image && (shared_dialog || Visible(m)))
+            if(!icons.Pending() && image && CanDraw(m))
                 text.Begin(m,r,entry,lettering,image->text,source);
         } else if(text.Pending())text.Resume(m,r);
         if(!Pending())image.reset();
@@ -449,14 +533,28 @@ struct Hook {
         icons.Begin(m,r,entry,buttons,image->icons,source);
         if(!Pending())image.reset();
     }
-    template<class M,class R> void Begin(M& m,R& r,U32 return_pc,bool bottom,std::int64_t time) {
+    template<class M,class R> void Begin(M& m,R& r,U32 return_pc,bool bottom,std::int64_t time,std::optional<unsigned> trade_index={},float item_hop=0) {
         shared_dialog=false;corner_geometry={};
         image=GetAssets();
         const auto layout=GetLayout();
         const bool visible=image && (shared_dialog || Visible(m)) && layout.enabled;
-        const float bob=navigation.Advance(time,layout,visible);
-        if(!visible) {image.reset();save_prompt_time=0;save_prompt_alpha=1;return;}
-        if(SavePromptsVisible(m)) {
+        const bool trade_menu_open=PauseMenu::Active(m) && !PauseMenu::Closing(m) && !SaveMenu::Active(m);
+        if(!trade_menu_open)trade_fade={};
+        const bool hovered=trade_menu_open && visible && trade_index && *trade_index<24;
+        if(hovered)trade_anchor=TradePromptAnchor(*trade_index,PauseMenu::GetLayout(),item_hop);
+        const float trade_alpha=trade_menu_open?trade_fade.Advance(time,hovered):0.f;
+        trade_tail=!visible && trade_alpha>0 && image && layout.enabled;
+        const float bob=navigation.Advance(time,layout,visible || trade_tail);
+        if(!visible && !trade_tail) {
+            save_prompt_time=0;save_prompt_alpha=1;image.reset();return;
+        }
+        Pair geometry;
+        entry=return_pc;bottom_projection=bottom;
+        source=m.Read(0x5066f8+0x20).value_or(0);
+        const auto page=CurrentPage(m);
+        if(!visible) {
+            save_prompt_time=0;save_prompt_alpha=1;
+        } else if(SavePromptsVisible(m)) {
             const auto state=m.Read(SaveMenu::Owner+0x24).value_or(0);
             const bool busy=!SaveMenu::OptionsActive(m) && state>=7 && state<=9;
             const float dt=save_prompt_time && time>=save_prompt_time?
@@ -464,26 +562,22 @@ struct Hook {
             save_prompt_time=time;
             save_prompt_alpha=std::clamp(save_prompt_alpha+(busy?-dt/.08f:dt/.10f),0.f,1.f);
             const float fade=save_prompt_alpha*save_prompt_alpha*(3-2*save_prompt_alpha);
-            const auto geometry=SavePrompts(*image,SaveMenu::GetLayout(),
+            geometry=SavePrompts(*image,SaveMenu::GetLayout(),
                 fade*((SaveMenu::OptionsActive(m) || SaveMenu::returning_from_options || state==15)?1:SaveMenu::CurrentAnimation(m).prompt),
                 SaveMenu::OptionsActive(m));
-            entry=return_pc;bottom_projection=bottom;lettering=geometry.text;buttons=geometry.icons;
             source=m.Read(SaveMenu::Owner+4).value_or(0);
-            icons.Begin(m,r,entry,buttons,image->icons,source);
-            if(!Pending())image.reset();
-            return;
+        } else {
+            if(page==Page::Map)
+                corner_geometry=MapPromptCorner(PauseMenu::DungeonPage(m)?
+                    PauseMenu::GetLayout().dungeon_prompt_vignette:PauseMenu::GetLayout().world_prompt_vignette,
+                    Widescreen::Active()?240*Widescreen::Aspect:400);
+            geometry=MakeGeometry(layout,*image,page,bob,GearEquippable(m),!BossChallenge::InBattle(m),PauseMenu::ArrowChooserOpen(m));
+            const auto backdrop=MakeNavigationShadow(layout,*image,page);
+            if(backdrop.count && shadow_texture.Prepare(m,shadow,layout.map_navigation_shadow.softness))
+                shadow.Begin(m,r,entry,backdrop,shadow_texture.pixels,source);
         }
-        const auto page=CurrentPage(m);
-        if(page==Page::Map)
-            corner_geometry=MapPromptCorner(PauseMenu::DungeonPage(m)?
-                PauseMenu::GetLayout().dungeon_prompt_vignette:PauseMenu::GetLayout().world_prompt_vignette,
-                Widescreen::Active()?240*Widescreen::Aspect:400);
-        const auto geometry=MakeGeometry(layout,*image,page,bob,GearEquippable(m),!BossChallenge::InBattle(m),PauseMenu::ArrowChooserOpen(m));
-        entry=return_pc;bottom_projection=bottom;lettering=geometry.text;buttons=geometry.icons;
-        source=m.Read(0x5066f8+0x20).value_or(0);
-        const auto backdrop=MakeNavigationShadow(layout,*image,page);
-        if(backdrop.count && shadow_texture.Prepare(m,shadow,layout.map_navigation_shadow.softness))
-            shadow.Begin(m,r,entry,backdrop,shadow_texture.pixels,source);
+        AddTradePrompt(geometry,corner_geometry,layout,*image,trade_anchor,trade_alpha,bob);
+        lettering=geometry.text;buttons=geometry.icons;
         if(!shadow.Pending())BeginCorner(m,r);
         if(!Pending())image.reset();
     }

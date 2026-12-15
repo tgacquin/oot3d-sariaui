@@ -43,10 +43,13 @@ inline QJsonArray AdvancedCatalog() {
         for(const auto& d:descriptions)if(d!=descriptions[0])varying=true;
         if(!varying)descriptions={};
         auto label=QString::fromStdString(entry.option->GetName()).simplified();
+        const QString description=entry.key=="ShuffleAdultTradeQuest" ?
+            QStringLiteral("Adds all adult trade items to the pool, each with its own trade reward. In Items, highlight the trade item and click either stick to cycle through the items you own. When disabled, only the Claim Check is in the pool.") :
+            QString::fromUtf8(entry.option->GetSelectedOptionDescription()).replace('\n',' ');
         result.append(QJsonObject{{"key",QString::fromStdString(entry.key)}, {"label",label},
             {"group",QString::fromStdString(entry.group)}, {"choices",choices},
             {"default",entry.option->GetSelectedOptionIndex()}, {"descriptions",descriptions},
-            {"description",QString::fromUtf8(entry.option->GetSelectedOptionDescription()).replace('\n',' ')}});
+            {"description",description}});
     }
     return result;
 }

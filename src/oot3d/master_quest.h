@@ -111,13 +111,13 @@ inline float RandomizerAlpha() {
     const float eased=t*t*(3-2*t);
     return leaving.load()?1-eased:eased;
 }
-inline float RandomizerHop() {
-    const auto elapsed=hop_us.load();
+inline float RandomizerHop(std::int64_t elapsed) {
     const float t=std::clamp(float(elapsed<HopUpUs?elapsed:elapsed-HopUpUs)/
         float(elapsed<HopUpUs?HopUpUs:HopDownUs),0.f,1.f);
     const float smooth=t*t*(3-2*t);
     return -3.f*(elapsed<HopUpUs?smooth:1-smooth);
 }
+inline float RandomizerHop() {return RandomizerHop(hop_us.load());}
 inline std::array<float,2> Offsets(float strength) {
     const bool exit=leaving.load();const auto elapsed=motion_us.load();
     const bool cancel_exit=exit && cancelling.load();
