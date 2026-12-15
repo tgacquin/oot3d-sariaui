@@ -43,19 +43,29 @@ std::vector<Vertex> Native(float width,float fraction,float scale,bool rotated) 
     return out;
 }
 int main() {
-    MagicMeter::LensPulse lens;
-    assert(lens.Sample(false,600000,1)==-1 && lens.Sample(true,610000,1)==0);
-    assert(lens.Sample(true,710000,1)==100000 && lens.Sample(true,710000,1)==100000);
-    assert(lens.Sample(true,700000,1)==0 && lens.Sample(true,750000,2)==0);
-    assert(lens.Sample(false,760000,2)==-1 && lens.Sample(true,800000,2)==0);
+    for(unsigned state=0;state<=11;++state)for(bool lens_on:{false,true}) {
+        const bool expected=state==2 || state==3 || state==4 || state==6 || (state==7 && lens_on);
+        assert(MagicMeter::BorderFlashes(state,lens_on)==expected);
+    }
+    MagicMeter::BorderPulse pulse;
+    assert(pulse.Sample(false,600000,1)==-1 && pulse.Sample(true,610000,1)==0);
+    assert(pulse.Sample(true,710000,1)==100000 && pulse.Sample(true,710000,1)==100000);
+    assert(pulse.Sample(true,700000,1)==0 && pulse.Sample(true,750000,2)==0);
+    assert(pulse.Sample(false,760000,2)==-1 && pulse.Sample(true,800000,2)==0);
+    // Nock a magic arrow, hold it after the drain finishes, then reset.
+    const auto bow=[&](unsigned state,int us) {
+        return pulse.Sample(MagicMeter::BorderFlashes(state,false),us,3);
+    };
+    assert(bow(1,0)==-1 && bow(2,33333)==0 && bow(3,133333)==100000);
+    assert(bow(3,433333)==400000 && bow(5,466666)==-1 && bow(0,500000)==-1);
     constexpr float gray=150.f/255.f;
     for(int cycle=0;cycle<3;++cycle) {
-        const auto light=[&](int us){return MagicMeter::LensBrightness(cycle*300000+us);};
+        const auto light=[&](int us){return MagicMeter::BorderBrightness(cycle*300000+us);};
         assert(light(0)==1 && Near(light(50000),(1+gray)/2));
         assert(light(100000)==gray && light(149999)==gray);
         assert(Near(light(200000),(1+gray)/2) && light(250000)==1 && light(299999)==1);
     }
-    // The Lens pulses only the custom outline.
+    // Magic use pulses only the custom outline.
     for(bool reshape:{false,true})for(float width:{82.f,164.f}) {
         HUD::Layout layout;
         layout.magic_border_roundness=.53f;

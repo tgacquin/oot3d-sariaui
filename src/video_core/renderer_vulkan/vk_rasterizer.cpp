@@ -950,8 +950,8 @@ std::optional<std::pair<unsigned, bool>> RasterizerVulkan::OotHudMesh(bool* hd_c
 #ifdef ENABLE_OOT3D_PRESENTATION
 RasterizerVulkan::MagicReplay::MagicReplay(std::span<const HardwareVertex, 24> vertices,
                                            const OOT3D::HUD::Layout& layout, std::size_t begin,
-                                           std::int64_t lens_elapsed)
-    : layout(layout), begin(begin), lens_elapsed(lens_elapsed) {
+                                           std::int64_t border_elapsed)
+    : layout(layout), begin(begin), border_elapsed(border_elapsed) {
     std::copy(vertices.begin(), vertices.end(), native.begin());
 }
 
@@ -995,8 +995,8 @@ void RasterizerVulkan::DrawTriangles() {
             if(top && quads==92 && i==26*6)
                 gem_styled=OOT3D::HUD::PrepareRupeeContour(vertex_batch.data()+i,layout.rupee_contour);
             if(top && quads==92 && i==59*6) {
-                const auto elapsed=OOT3D::MagicMeter::lens_elapsed_us.load();
-                const float brightness=OOT3D::MagicMeter::LensBrightness(elapsed);
+                const auto elapsed=OOT3D::MagicMeter::border_elapsed_us.load();
+                const float brightness=OOT3D::MagicMeter::BorderBrightness(elapsed);
                 if(OOT3D::Interpolation::Replaying()) {
                     const auto native=std::span<const HardwareVertex,24>{vertex_batch.data()+i,24};
                     const bool moving=oot_magic_history.Observe(native,OOT3D::Interpolation::guest_frames.load(),
@@ -2383,8 +2383,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 const auto& replay=*oot_magic_replay;
                 auto meter=replay.native;
                 oot_magic_history.Sample(std::span{meter},sample_fraction);
-                const float brightness=OOT3D::MagicMeter::LensBrightness(
-                    replay.lens_elapsed-std::lround((1.f-sample_fraction)*33333));
+                const float brightness=OOT3D::MagicMeter::BorderBrightness(
+                    replay.border_elapsed-std::lround((1.f-sample_fraction)*33333));
                 std::vector<HardwareVertex> styled;
                 if(!OOT3D::MagicMeter::Append(std::span<const HardwareVertex>{meter},replay.layout,
                         styled,MixHudVertex<HardwareVertex>,brightness))

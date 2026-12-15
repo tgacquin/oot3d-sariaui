@@ -199,7 +199,7 @@ struct RoutingState {
     bool preparing_keys = false, keys_ready = false;
     unsigned counter_stage = 0;
     U32 drawing_top_model = 0;
-    MagicMeter::LensPulse lens_pulse;
+    MagicMeter::BorderPulse border_pulse;
     HUDFade::State fade;
     MinimapControl::InstrumentFade minimap_fade;
     HUDReturn::State hud_return;
@@ -564,13 +564,13 @@ template<class M, class R> void Handle(M& memory, R& regs, unsigned site, const 
     if (!helper || !Pointer(*helper, 0x20)) return;
     bool pause_ammo=false,b_ammo=false;
     if (site == 0 && regs[4] == Main && memory.Read(*helper) == std::optional<U32>{92}) {
-        // USA Rev 1: 331a0c sets save.magicState to 7 for Lens consumption.
-        // 331980 clears play->actorCtx.lensActive when another magic use takes over.
         constexpr U32 magic_state = 0x587958 + 0x1580;
+        const unsigned magic = memory.Read(magic_state).value_or(0) & 0xffff;
         const U32 play = memory.Read(HUDFade::UI+0xc).value_or(0);
-        const bool lens_active = !paused && (memory.Read(magic_state).value_or(0) & 0xffff) == 7 &&
-            Pointer(play,0x2090) && (memory.Read(play+0x208c).value_or(0) >> 24) != 0;
-        MagicMeter::lens_elapsed_us = routing.lens_pulse.Sample(lens_active,now_us,Interpolation::generation.load());
+        const bool lens_active = magic==7 && Pointer(play,0x2090) &&
+            (memory.Read(play+0x208c).value_or(0) >> 24) != 0;
+        const bool flashing = !paused && MagicMeter::BorderFlashes(magic,lens_active);
+        MagicMeter::border_elapsed_us = routing.border_pulse.Sample(flashing,now_us,Interpolation::generation.load());
         CarrotAnimation::Publish(memory,paused);
         routing.hud_return.Track(memory,paused,now_us);
         if(routing.hud_return.returning || routing.hud_return.hidden || MountedHUD(memory)) {

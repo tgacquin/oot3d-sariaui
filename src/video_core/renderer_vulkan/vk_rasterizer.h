@@ -236,12 +236,12 @@ private:
     OOT3D::Interpolation::SongVisual::Layer oot_song_visual_layer{};
     struct MagicReplay {
         MagicReplay(std::span<const HardwareVertex, 24> vertices, const OOT3D::HUD::Layout& layout,
-                    std::size_t begin, std::int64_t lens_elapsed);
+                    std::size_t begin, std::int64_t border_elapsed);
 
         std::array<HardwareVertex,24> native;
         OOT3D::HUD::Layout layout;
         std::size_t begin{},end{};
-        std::int64_t lens_elapsed{};
+        std::int64_t border_elapsed{};
     };
     std::optional<MagicReplay> oot_magic_replay;
     std::vector<HardwareVertex> oot_hud_midpoint;
