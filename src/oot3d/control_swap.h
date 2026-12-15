@@ -29,12 +29,13 @@ constexpr std::uint32_t Remap(std::uint32_t buttons,bool swap) {
 }
 struct Input {
     bool previous=false;
-    std::uint32_t consumed=0;
+    std::uint32_t consumed=0,previous_keys=12;
     void Filter(std::uint32_t& buttons,bool gameplay,bool ocarina=false) {
         // Songs always uses physical Start; the pause-menu swap applies only
         // outside ocarina. Suppress held keys when changing mappings below.
         const bool swap=enabled.load() && !ocarina && gameplay;
-        if(swap!=previous)consumed|=buttons&12;
+        if(swap!=previous)consumed|=buttons&previous_keys;
+        previous_keys=buttons&12;
         previous=swap;consumed&=buttons;buttons&=~consumed;
         buttons=Remap(buttons,swap);
     }

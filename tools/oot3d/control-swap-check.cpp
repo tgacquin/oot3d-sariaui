@@ -62,6 +62,9 @@ int main(int argc,char** argv) {
         keys=0;input.Filter(keys,true,false);
         keys=8;input.Filter(keys,true,false);assert(keys==(swapped?4:8)); // Restore gameplay preference.
     }
+    ControlSwap::enabled=true;input={};
+    keys=0;input.Filter(keys,false);
+    keys=8;input.Filter(keys,true);assert(keys==4); // New edge on the first gameplay poll.
     ControlSwap::enabled=false;input={};
     keys=4;input.Filter(keys,true,false);assert(keys==4);
     // Both shoulder directions, every button combination, and held-toggle
