@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "oot3d/multiplayer_settings.h"
+#ifndef ENABLE_OOT3D_PLAYER_MODE
+#include "oot3d/run_and_roll.h"
+#endif
 #include "oot3d/interpolation_timing.h"
 #include "oot3d/sun_readback_probe.h"
 #include "oot3d/sun_visibility.h"
@@ -625,6 +628,13 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     const auto multiplayer_flags=MultiplayerSettings::select_tab.exchange(false)?ImGuiTabItemFlags_SetSelected:ImGuiTabItemFlags_None;
                     if(ImGui::BeginTabItem("Multiplayer",nullptr,multiplayer_flags)) {
                         MultiplayerSettings::Draw();
+#ifndef ENABLE_OOT3D_PLAYER_MODE
+                        ImGui::SeparatorText("Local multiplayer demo");
+                        bool run_and_roll = RunAndRoll::enabled.load();
+                        if (ImGui::Checkbox("Run forward and roll", &run_and_roll))
+                            RunAndRoll::enabled.store(run_and_roll);
+                        ImGui::TextWrapped("Close F1 to start. This controls Link in this window until you turn it off or quit.");
+#endif
                         ImGui::EndTabItem();
                     }
                 }

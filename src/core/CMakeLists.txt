@@ -532,6 +532,11 @@ if (ENABLE_GDBSTUB)
     )
 endif()
 
+if (ENABLE_OOT3D_PRESENTATION AND NOT ENABLE_OOT3D_PLAYER_MODE)
+    set_property(SOURCE hle/service/hid/hid.cpp APPEND PROPERTY
+        COMPILE_DEFINITIONS OOT3D_DEV_RUN_AND_ROLL)
+endif()
+
 if ("x86_64" IN_LIST ARCHITECTURE OR "arm64" IN_LIST ARCHITECTURE)
     target_sources(citra_core PRIVATE
         arm/dynarmic/arm_dynarmic.cpp

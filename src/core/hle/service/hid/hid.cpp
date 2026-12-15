@@ -16,6 +16,9 @@
 #include "oot3d/qol_hooks.h"
 #include "oot3d/input.h"
 #include "oot3d/minimap_control.h"
+#ifdef OOT3D_DEV_RUN_AND_ROLL
+#include "oot3d/run_and_roll.h"
+#endif
 #include "core/memory.h"
 #endif
 #include <algorithm>
@@ -196,9 +199,15 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
     // Vanilla OoT never initializes IRRST. Poll its configured C-stick here.
     const auto [orbit_x,orbit_y] = oot_c_stick->GetStatus();
     const bool orbit_live = system.Movie().GetPlayMode() == Core::Movie::PlayMode::None;
+#ifdef OOT3D_DEV_RUN_AND_ROLL
+    const bool demo_input = orbit_live && OOT3D::RunAndRoll::enabled.load() && !OOT3D::visible.load();
+    const bool read_orbit = orbit_live && !demo_input;
+#else
+    const bool read_orbit = orbit_live;
+#endif
     OOT3D::OrbitCamera::input_allowed.store(orbit_live);
-    OOT3D::OrbitCamera::stick_x.store(orbit_live ? orbit_x : 0);
-    OOT3D::OrbitCamera::stick_y.store(orbit_live ? orbit_y : 0);
+    OOT3D::OrbitCamera::stick_x.store(read_orbit ? orbit_x : 0);
+    OOT3D::OrbitCamera::stick_y.store(read_orbit ? orbit_y : 0);
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION
     const auto poll_song_cursor=[&] {
@@ -206,11 +215,24 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
             system.CoreTiming().GetGlobalTimeUs().count());
     };
     bool menu_touch=false;
-    const auto menu_input=[&](unsigned triggers,s16 stick_x,s16 stick_y) {
+    const auto menu_input=[&](unsigned triggers,s16& stick_x,s16& stick_y) {
         struct GuestMemory { Memory::MemorySystem& memory;
             std::optional<u32> Read(u32 a) {return memory.Read32OrNullopt(a);}
         } guest{system.Memory()};
         const auto play=guest.Read(OOT3D::PauseMenu::UI+0xc).value_or(0);
+#ifdef OOT3D_DEV_RUN_AND_ROLL
+        if (demo_input) {
+            // The first window may be using the same physical controller.
+            triggers = 0;
+            state.hex = 0;
+            stick_x = stick_y = 0;
+            if (OOT3D::DPad::Gameplay(guest) && OOT3D::Ocarina::State(guest) == 0) {
+                stick_y = 0x9a;
+                state.circle_up.Assign(1);
+                state.a.Assign(OOT3D::RunAndRoll::PressRoll(system.CoreTiming().GetGlobalTimeUs().count()));
+            }
+        }
+#endif
         OOT3D::ControlSwap::shoulder_input.Filter(state.hex,triggers,orbit_live);
         OOT3D::ControlSwap::input.Filter(state.hex,orbit_live &&
             OOT3D::TitleScreen::Pointer(play,0x104) &&
