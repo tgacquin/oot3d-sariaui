@@ -21,6 +21,7 @@
 #include "oot3d/ocarina_slide.h"
 #include "oot3d/textbox_interpolation.h"
 #include "oot3d/circle_wipe_interpolation.h"
+#include "oot3d/widescreen.h"
 #include "oot3d/sun_flare_interpolation.h"
 #include "oot3d/items_interpolation.h"
 #include "oot3d/sun_visibility.h"
@@ -214,6 +215,8 @@ private:
     };
     std::array<OotReplaySlot,OOT3D::Interpolation::MaxRateSamples> oot_replay_slots;
     OOT3D::Interpolation::RateClock oot_rate_clock;
+    OOT3D::Widescreen::LetterboxHistory oot_bars;
+    std::optional<std::array<float,2>> oot_bar_transform;
     OOT3D::Interpolation::RatePlan oot_rate_plan;
     OOT3D::Interpolation::ReplayFrame oot_replay_frame;
     OOT3D::Interpolation::ColorClears oot_color_clears;

@@ -1148,6 +1148,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     // compositor expansion for HUD sprites without changing the bottom screen.
     const auto oot_viewport = regs.rasterizer.GetViewportRect();
     bool oot_storm_clouds=false;
+    float bar_height=0;
+    unsigned bar_side=0; // Top or bottom in the native 240-pixel viewport.
     const bool oot_full_width = [&] {
         if (shadow_rendering || !using_color_fb ||
             !OOT3D::Widescreen::IsTopViewport(oot_viewport.GetWidth(), oot_viewport.GetHeight()))
@@ -1217,8 +1219,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 positions[i] = {p.x, p.y, p.z, p.w};
             }
             if(clouds)return oot_storm_clouds=OOT3D::Widescreen::FadeClipGeometry(positions);
-            return OOT3D::Widescreen::FadeClipGeometry(positions) ||
-                   (fade && OOT3D::Widescreen::LetterboxClipGeometry(positions));
+            if(fade && OOT3D::Widescreen::LetterboxClipGeometry(positions)) {
+                bar_side=positions[0][0]<0;
+                for(const auto& v:positions)
+                    bar_height=std::max(bar_height,(1.f-std::abs(v[0]))*120.f);
+                return true;
+            }
+            return OOT3D::Widescreen::FadeClipGeometry(positions);
         }
         if (vertex_info.vs_input_index_max - vertex_info.vs_input_index_min != 3) return false;
         std::array<OOT3D::Widescreen::Row, 4> projection{}, vertices{};
@@ -1238,9 +1245,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 vertices[i][c] = input[regs.vs.GetRegisterForAttribute(0)][c].ToFloat32();
         }
         if(clouds)return oot_storm_clouds=OOT3D::StormClouds::Geometry(projection,model,vertices);
+        if(fade && OOT3D::Widescreen::LetterboxGeometry(projection,model,vertices)) {
+            bar_height=model[1][1];
+            bar_side=model[1][3]>120.f;
+            return true;
+        }
         return (clear && OOT3D::Widescreen::ClearGeometry(projection, model, vertices)) ||
-               OOT3D::Widescreen::FadeGeometry(projection, model, vertices) ||
-               (fade && OOT3D::Widescreen::LetterboxGeometry(projection, model, vertices));
+               OOT3D::Widescreen::FadeGeometry(projection, model, vertices);
     }();
     const float oot_scale = !oot_full_width && OOT3D::Widescreen::Active() && !shadow_rendering && using_color_fb &&
         OOT3D::Widescreen::IsTopViewport(oot_viewport.GetWidth(), oot_viewport.GetHeight()) ?
@@ -2061,11 +2072,15 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
         const bool first_draw=oot_replay_frame.Begin(frame,address);
         const auto page=oot_replay_frame.page;
         if(first_draw) {
+            if(page==MenuPage::None)
+                oot_bars.Begin(frame,native_scene.load(),address,generation.load());
+            else oot_bars={};
             const int rate=PresentationFPS(page,Settings::values.use_vsync.GetValue());
             if(page!=previous_page)
                 for(auto& slot:oot_replay_slots)slot.menu_geometry={};
             oot_rate_plan=oot_rate_clock.Next(frame,rate,SourceFPS(page));
         }
+        if(page==MenuPage::None && bar_height>0)oot_bars.current[bar_side]=bar_height;
         std::array<u32,3> cursor_selection{};
         if(page!=MenuPage::None && oot_rate_plan.fps>60 && !accelerate) {
             const auto& attributes=regs.pipeline.vertex_attributes;
@@ -2452,6 +2467,19 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 }
             }
         }
+        if(!menu_frame && bar_height>0) {
+            const float height=oot_bars.Sample(bar_side,sample_fraction);
+            if(height!=bar_height && accelerate) {
+                oot_bar_transform=std::array{height,bar_side?240.f-height*.5f:height*.5f};
+            } else if(height!=bar_height) {
+                auto vertices=vertex_batch;
+                const float edge=bar_side?-1.f:1.f;
+                for(auto& v:vertices)
+                    if(std::abs(v.position.x-edge)>.000001f)v.position.x=edge*(1.f-height/120.f);
+                midpoint_cpu_draw=upload_cpu_draw(vertices);
+                use_midpoint_cpu_draw=true;
+            }
+        }
         if(menu_frame && !accelerate && model_shader) {
             const auto& t=regs.texturing;
             const MenuGeometry::Material material{
@@ -2572,7 +2600,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
         if(oot_model_effect){oot_model_effect.reset();fs_data_dirty=true;}
         if(oot_sparkle_color){oot_sparkle_color.reset();fs_data_dirty=true;}
         if(fs_data.sprite_atlas_blend.x!=0){fs_data.sprite_atlas_blend.x=0;fs_data_dirty=true;}
-        oot_replay_projection.reset();oot_pose_override.reset();oot_song_slide.reset();oot_waterfall_uv.reset();oot_fairy_glow.reset();use_midpoint_cpu_draw=false;splash_old_cpu_draw={};
+        oot_bar_transform.reset();oot_replay_projection.reset();oot_pose_override.reset();oot_song_slide.reset();oot_waterfall_uv.reset();oot_fairy_glow.reset();use_midpoint_cpu_draw=false;splash_old_cpu_draw={};
         pica.vs_setup.uniforms_dirty=true;UploadUniforms(accelerate);
         } // Replay samples of this native draw.
         sample_fraction=.5f;
@@ -5074,6 +5102,10 @@ void RasterizerVulkan::UploadUniforms(bool accelerate_draw) {
                 for(unsigned c=0;c<4;++c)vs_uniforms.f[OOT3D::Interpolation::SongVisual::Rows[r]][c]=oot_song_visual->uv[r][c];
             if(!oot_pose_override && oot_song_visual->model_blended)for(unsigned r=0;r<3;++r)for(unsigned c=0;c<4;++c)
                 vs_uniforms.f[20+r][c]=float(oot_song_visual->model_view[r][c]);
+        }
+        if(oot_bar_transform) {
+            vs_uniforms.f[21][1]=(*oot_bar_transform)[0];
+            vs_uniforms.f[21][3]=(*oot_bar_transform)[1];
         }
         if(oot_song_slide)for(unsigned r=0;r<3;++r)vs_uniforms.f[4+r][3]+=(*oot_song_slide)[r];
         if(oot_pose_override)for(unsigned i=0;i<oot_pose_override->count;++i)

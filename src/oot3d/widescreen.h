@@ -153,6 +153,26 @@ inline bool LetterboxClipGeometry(const std::array<Row,6>& vertices) {
     return corners==15;
 }
 
+// Track native bar heights in 240-pixel screen coordinates, once per guest
+// frame. An adjacent gameplay frame with no bar supplies the zero-height start.
+struct LetterboxHistory {
+    std::array<float,2> previous{},current{};
+    std::uint64_t frame=~std::uint64_t{};
+    std::uint32_t scene{},target{};
+    unsigned epoch{};
+    bool continuous{};
+    void Begin(std::uint64_t next,std::uint32_t next_scene,std::uint32_t next_target,unsigned generation) {
+        continuous=frame!=~std::uint64_t{} && next==frame+1 && scene==next_scene &&
+            target==next_target && epoch==generation;
+        previous=current;
+        current={};
+        frame=next;scene=next_scene;target=next_target;epoch=generation;
+    }
+    float Sample(unsigned side,float phase) const {
+        return continuous?std::lerp(previous[side],current[side],phase):current[side];
+    }
+};
+
 // Fit the wider top screen in its available slot. Keep separate neighboring
 // screens outside the slot; an existing overlapping bottom-screen inset stays an inset.
 inline Common::Rectangle<unsigned> FitTop(Common::Rectangle<unsigned> top,

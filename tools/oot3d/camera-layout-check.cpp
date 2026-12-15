@@ -250,6 +250,19 @@ int main(int argc, char** argv) {
         const auto bar=project_bar();assert(LetterboxClipGeometry(bar));
         assert(!FadeGeometry(projection,model,vertices) && !FadeClipGeometry(bar));
     }
+    // Captured Z-target bars grow from zero to 7 and then 14 native pixels.
+    LetterboxHistory bars;
+    bars.Begin(6731,82,1,0);
+    for(unsigned tick=1;tick<=3;++tick) {
+        bars.Begin(6731+tick,82,1,0);
+        for(unsigned side:{0u,1u}) {
+            bars.current[side]=tick==1?7.f:14.f;
+            assert(Near(bars.Sample(side,.5f),tick==1?3.5f:tick==2?10.5f:14.f));
+            assert(Near(bars.Sample(side,1),bars.current[side]));
+        }
+    }
+    bars.Begin(6735,82,1,0);bars.current[1]=7;assert(Near(bars.Sample(1,.25f),12.25f));
+    bars.Begin(6740,83,1,1);bars.current[1]=14;assert(Near(bars.Sample(1,.5f),14));
     model[0][0]=320; // Bottom-screen panel cannot match.
     assert(!LetterboxGeometry(projection,model,vertices));
     assert(!LetterboxClipGeometry(project_bar()));
