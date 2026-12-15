@@ -40,7 +40,7 @@ def check(package):
                 continue  # Unused slot: the normal shop description is used.
             cost = min(500, price * factor) if factor > 1 else price
             for text_id in (0x9200 + 2*slot, 0x9201 + 2*slot):
-                for language in (1, 5, 7):  # English, French, Spanish.
+                for language in (1, 2, 3, 4, 5, 6, 7, 8):
                     offset, length = struct.unpack_from('<II', entries, by_id[text_id]+16+language*8)
                     text = messages[offset-message_base:offset-message_base+length]
                     assert length and str(cost).encode() in text, (text_id, language, cost, text)

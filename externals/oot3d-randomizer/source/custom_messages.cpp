@@ -171,70 +171,40 @@ void CreateMessage(u32 textId, u32 unk_04, u32 textBoxType, u32 textBoxPosition,
 #endif
     MessageEntry newEntry = { textId, unk_04, textBoxType, textBoxPosition, { 0 } };
 
-    if (Settings::Region == REGION_NA) {
-        while ((NAEnglishText.size() % 4) != 0) {
-            NAEnglishText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[ENGLISH_U].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[ENGLISH_U].length = NAEnglishText.size();
-        messageData << NAEnglishText;
-
-        while ((NAFrenchText.size() % 4) != 0) {
-            NAFrenchText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[FRENCH_U].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[FRENCH_U].length = NAFrenchText.size();
-        messageData << NAFrenchText;
-
-        while ((NASpanishText.size() % 4) != 0) {
-            NASpanishText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[SPANISH_U].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[SPANISH_U].length = NASpanishText.size();
-        messageData << NASpanishText;
-    } else if (Settings::Region == REGION_EUR) {
-        while ((EUREnglishText.size() % 4) != 0) {
-            EUREnglishText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[ENGLISH_E].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[ENGLISH_E].length = EUREnglishText.size();
-        messageData << EUREnglishText;
-
-        while ((EURFrenchText.size() % 4) != 0) {
-            EURFrenchText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[FRENCH_E].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[FRENCH_E].length = EURFrenchText.size();
-        messageData << EURFrenchText;
-
-        while ((EURSpanishText.size() % 4) != 0) {
-            EURSpanishText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[SPANISH_E].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[SPANISH_E].length = EURSpanishText.size();
-        messageData << EURSpanishText;
-
-        while ((EURItalianText.size() % 4) != 0) {
-            EURItalianText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[ITALIAN_E].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[ITALIAN_E].length = EURItalianText.size();
-        messageData << EURItalianText;
-
-        while ((EURGermanText.size() % 4) != 0) {
-            EURGermanText += "\0"s;
-        }
-        messageData.seekg(0, messageData.end);
-        newEntry.info[GERMAN_E].offset = static_cast<u32>(messageData.tellg()) + gPatchSymbols.rCustomMessages;
-        newEntry.info[GERMAN_E].length = EURGermanText.size();
-        messageData << EURGermanText;
+    // A SariaUI seed can be used by either region. Reuse identical regional
+    // strings within an entry so shared translations occupy only one payload.
+    auto append = [&](unsigned slot, const std::string& text) {
+        messageData.seekp(0, messageData.end);
+        auto& info = newEntry.info[slot];
+        info.offset = static_cast<u32>(messageData.tellp()) + gPatchSymbols.rCustomMessages;
+        info.length = (text.size() + 3) & ~std::size_t(3);
+        messageData << text;
+        for (std::size_t i = text.size(); i < info.length; ++i)
+            messageData.put('\0');
+    };
+    bool includeNA = Settings::Region == REGION_NA;
+    bool includeEurope = Settings::Region == REGION_EUR;
+#ifdef OOTR_HOST
+    includeNA = includeEurope = true;
+#endif
+    if (includeNA) {
+        append(ENGLISH_U, NAEnglishText);
+        append(FRENCH_U, NAFrenchText);
+        append(SPANISH_U, NASpanishText);
+    }
+    if (includeEurope) {
+        const auto regional = [&](unsigned slot, const std::string& text,
+                                  unsigned usSlot, const std::string& usText) {
+            if (includeNA && text == usText)
+                newEntry.info[slot] = newEntry.info[usSlot];
+            else
+                append(slot, text);
+        };
+        regional(ENGLISH_E, EUREnglishText, ENGLISH_U, NAEnglishText);
+        regional(FRENCH_E, EURFrenchText, FRENCH_U, NAFrenchText);
+        regional(SPANISH_E, EURSpanishText, SPANISH_U, NASpanishText);
+        append(ITALIAN_E, EURItalianText);
+        append(GERMAN_E, EURGermanText);
     }
 
     messageEntries.insert(newEntry);
