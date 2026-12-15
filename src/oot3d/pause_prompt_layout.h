@@ -57,13 +57,17 @@ constexpr unsigned SongsText=FileBackText+1, CancelText=SongsText+1;
 constexpr unsigned OkayText=CancelText+1, TradeText=OkayText+1;
 constexpr std::array<std::string_view,18> Text{"Choose","Return","Move cursor","Return",
     "- Equip to I","- Equip to II","Change tab","Map","Items","ZL","ZR","/","Select","Back","Songs","Cancel","OK","Next item"};
-inline constexpr std::array<std::array<std::u32string_view,18>,3> LocalizedText{{
+inline constexpr std::array<std::array<std::u32string_view,18>,5> LocalizedText{{
     {U"Choose",U"Return",U"Move cursor",U"Return",U"- Equip to I",U"- Equip to II",
      U"Change tab",U"Map",U"Items",U"ZL",U"ZR",U"/",U"Select",U"Back",U"Songs",U"Cancel",U"OK",U"Next item"},
     {U"Choisir",U"Retour",U"Déplacer",U"Retour",U"- Équiper I",U"- Équiper II",
      U"Changer d'onglet",U"Carte",U"Objets",U"ZL",U"ZR",U"/",U"Choisir",U"Retour",U"Chants",U"Annuler",U"OK",U"Objet suivant"},
     {U"Elegir",U"Volver",U"Mover cursor",U"Volver",U"- Asignar a I",U"- Asignar a II",
-     U"Cambiar pestaña",U"Mapa",U"Objetos",U"ZL",U"ZR",U"/",U"Elegir",U"Atrás",U"Canciones",U"Cancelar",U"Aceptar",U"Siguiente objeto"}
+     U"Cambiar pestaña",U"Mapa",U"Objetos",U"ZL",U"ZR",U"/",U"Elegir",U"Atrás",U"Canciones",U"Cancelar",U"Aceptar",U"Siguiente objeto"},
+    {U"Wählen",U"Zurück",U"Cursor bewegen",U"Zurück",U"- Auf I legen",U"- Auf II legen",
+     U"Seite wechseln",U"Karte",U"Items",U"ZL",U"ZR",U"/",U"Wählen",U"Zurück",U"Lieder",U"Abbrechen",U"OK",U"Nächstes Item"},
+    {U"Scegli",U"Indietro",U"Muovi cursore",U"Indietro",U"- Slot I",U"- Slot II",
+     U"Scheda",U"Mappa",U"Oggetti",U"ZL",U"ZR",U"/",U"Seleziona",U"Indietro",U"Melodie",U"Annulla",U"OK",U"Oggetto seguente"}
 }};
 inline std::mutex mutex;
 inline Layout layout{};

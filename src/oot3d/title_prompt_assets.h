@@ -13,7 +13,7 @@
 namespace OOT3D::TitlePrompt {
 constexpr unsigned Width=256,Height=32;
 constexpr std::string_view Text="PRESS START";
-inline constexpr std::array<std::string_view,3> Labels{"PRESS START","APPUYEZ SUR START","PULSA START"};
+inline constexpr std::array<std::u32string_view,5> Labels{U"PRESS START",U"APPUYEZ SUR START",U"PULSA START",U"START DRÜCKEN",U"PREMI START"};
 struct Assets {
     std::array<std::uint32_t,Width*Height> pixels{};
     struct Glyph {unsigned x=0,width=0;};
@@ -39,7 +39,7 @@ inline std::optional<Assets> MakeAssets(std::span<const std::uint8_t> font,unsig
     out.native_spacing=font[15];
     const auto label=Labels[UILanguage::Index(language)];
     out.length=label.size();
-    for(char c:label) {
+    for(char32_t c:label) {
         unsigned record=16;
         for(;record<bitmap;record+=8)
             if((font[record]|unsigned(font[record+1])<<8)==unsigned(c))break;

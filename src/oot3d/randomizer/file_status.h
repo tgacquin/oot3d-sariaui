@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "common/atomic_shared_ptr.h"
+#include "oot3d/ui_language.h"
 #include <atomic>
 #include <memory>
 #include <string>
@@ -11,25 +12,25 @@ namespace OOT3D::Randomizer::FileStatus {
 enum class Error {None,Missing,Incompatible,Placement,Generation,Timeout,Settings,Generator,
                   Storage,Memory,Prices,Unsupported,Connection,GeneratorMismatch,Count};
 inline std::string_view ErrorLabel(Error error,unsigned language=1) {
-    constexpr std::string_view labels[][3]={
-        {"","",""},
-        {"Randomizer data missing.","Données aléatoires manquantes.","Faltan datos del randomizador."},
-        {"Randomizer data incompatible.","Données aléatoires incompatibles.","Datos del randomizador incompatibles."},
-        {"No valid placement. Try another seed.","Placement impossible. Changez de graine.","Sin reparto válido. Cambia de semilla."},
-        {"Generation failed. Check the log.","Échec de génération. Voir le journal.","Falló la generación. Consulta el registro."},
-        {"Generation timed out. Try again.","Délai de génération dépassé. Réessayez.","Se agotó el tiempo. Inténtalo de nuevo."},
-        {"Conflicting settings. Review options.","Réglages incompatibles. Vérifiez-les.","Ajustes incompatibles. Revísalos."},
-        {"Generator unavailable. Check the log.","Générateur indisponible. Voir le journal.","Generador no disponible. Ver registro."},
-        {"Cannot save. Check disk access.","Sauvegarde impossible. Voir le journal.","No se pudo guardar. Revisa el disco."},
-        {"Memory unavailable. Restart the game.","Mémoire indisponible. Relancez le jeu.","Memoria no disponible. Reinicia el juego."},
-        {"Disable custom prices.","Désactivez les prix modifiés.","Desactiva los precios modificados."},
-        {"Unsupported game version.","Version du jeu non compatible.","Versión del juego no compatible."},
-        {"Connection failed. Retry via F1.","Échec de connexion. Réessayez via F1.","Falló la conexión. Reintenta desde F1."},
-        {"Generator mismatch. Restart SariaUI.","Générateur incompatible. Relancez SariaUI.","Generador incompatible. Reinicia SariaUI."},
+    constexpr UILanguage::Labels labels[]={
+        {"","","","",""},
+        {"Randomizer data missing.","Données aléatoires manquantes.","Faltan datos del randomizador.","Zufallsdaten fehlen.","Dati della modalità casuale mancanti."},
+        {"Randomizer data incompatible.","Données aléatoires incompatibles.","Datos del randomizador incompatibles.","Zufallsdaten sind inkompatibel.","Dati della modalità casuale incompatibili."},
+        {"No valid placement. Try another seed.","Placement impossible. Changez de graine.","Sin reparto válido. Cambia de semilla.","Keine gültige Verteilung. Startwert ändern.","Nessuna distribuzione valida. Cambia seme."},
+        {"Generation failed. Check the log.","Échec de génération. Voir le journal.","Falló la generación. Consulta el registro.","Erstellung fehlgeschlagen. Siehe Protokoll.","Creazione fallita. Consulta il registro."},
+        {"Generation timed out. Try again.","Délai de génération dépassé. Réessayez.","Se agotó el tiempo. Inténtalo de nuevo.","Zeitlimit erreicht. Erneut versuchen.","Tempo scaduto. Riprova."},
+        {"Conflicting settings. Review options.","Réglages incompatibles. Vérifiez-les.","Ajustes incompatibles. Revísalos.","Einstellungen widersprüchlich. Bitte prüfen.","Opzioni incompatibili. Controllale."},
+        {"Generator unavailable. Check the log.","Générateur indisponible. Voir le journal.","Generador no disponible. Ver registro.","Generator nicht verfügbar. Siehe Protokoll.","Generatore non disponibile. Vedi registro."},
+        {"Cannot save. Check disk access.","Sauvegarde impossible. Voir le journal.","No se pudo guardar. Revisa el disco.","Speichern fehlgeschlagen. Zugriff prüfen.","Salvataggio fallito. Verifica il disco."},
+        {"Memory unavailable. Restart the game.","Mémoire indisponible. Relancez le jeu.","Memoria no disponible. Reinicia el juego.","Zu wenig Speicher. Spiel neu starten.","Memoria insufficiente. Riavvia il gioco."},
+        {"Disable custom prices.","Désactivez les prix modifiés.","Desactiva los precios modificados.","Eigene Preise deaktivieren.","Disattiva i prezzi personalizzati."},
+        {"Unsupported game version.","Version du jeu non compatible.","Versión del juego no compatible.","Spielversion nicht unterstützt.","Versione del gioco non supportata."},
+        {"Connection failed. Retry via F1.","Échec de connexion. Réessayez via F1.","Falló la conexión. Reintenta desde F1.","Verbindung fehlgeschlagen. Mit F1 wiederholen.","Connessione fallita. Riprova da F1."},
+        {"Generator mismatch. Restart SariaUI.","Générateur incompatible. Relancez SariaUI.","Generador incompatible. Reinicia SariaUI.","Generator passt nicht. SariaUI neu starten.","Generatore incompatibile. Riavvia SariaUI."},
     };
     static_assert(std::size(labels)==static_cast<unsigned>(Error::Count));
     const auto i=static_cast<unsigned>(error);
-    return labels[i<std::size(labels)?i:0][language==4 || language==5?1:language==6 || language==7?2:0];
+    return labels[i<std::size(labels)?i:0][UILanguage::MessageIndex(language)];
 }
 // Immutable error events cross from worker threads to the native file menu.
 // Repeated failures get new events even when their text is identical.

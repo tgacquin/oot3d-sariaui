@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "common/atomic_shared_ptr.h"
+#include "oot3d/ui_language.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -72,31 +73,31 @@ inline bool CanCancel() {
 inline std::string_view Label(Status s,unsigned language=1) {
     if(s==Status::Receiving || s==Status::ReadyToSave || s==Status::Saving || s==Status::Connected)
         s=Status::Connecting; // One continuous joining prompt, without save/success interstitials.
-    constexpr std::string_view labels[][3]={
-        {"Waiting for rooms...","Recherche de salons...","Esperando salas..."},
-        {"Joining room...","Connexion au salon...","Entrando en la sala..."},
-        {"Connected!","Connecté !","¡Conectado!"},
-        {"Could not join. Please try again.","Connexion impossible. Réessayez.","No se pudo conectar. Inténtalo de nuevo."},
-        {"Name unavailable. Please choose another.","Nom indisponible. Choisissez-en un autre.","Nombre no disponible. Elige otro."},
-        {"Console identity already in use.","Identité de console déjà utilisée.","Identidad de consola ya en uso."},
-        {"Already in a room. Leave it first.","Quittez d'abord le salon actuel.","Sal primero de la sala actual."},
-        {"Receiving file...","Réception du fichier...","Recibiendo archivo..."},
-        {"Saving file...","Sauvegarde du fichier...","Guardando archivo..."},
-        {"Saving file...","Sauvegarde du fichier...","Guardando archivo..."},
-        {"Host file unavailable. Please try again.","Fichier hôte indisponible. Réessayez.","Archivo del anfitrión no disponible."},
-        {"Incompatible or damaged host file.","Fichier hôte incompatible ou endommagé.","Archivo incompatible o dañado."},
-        {"Could not save the received file.","Impossible de sauvegarder le fichier.","No se pudo guardar el archivo."},
-        {"This file slot is no longer empty.","Cet emplacement n'est plus vide.","Este espacio ya no está vacío."},
-        {"File saved. Room disconnected.","Fichier sauvegardé. Salon déconnecté.","Archivo guardado. Sala desconectada."},
-        {"Waiting for host to start...","En attente du départ de l'hôte...","Esperando a que el anfitrión inicie..."},
-        {"Disconnecting...","Déconnexion...","Desconectando..."},
-        {"Waiting for players to join...","En attente de joueurs...","Esperando a otros jugadores..."},
-        {"Looking for matching room ID...","Recherche d'un ID de salon correspondant...","Buscando un ID de sala coincidente..."},
-        { "Could not host. Please try again.","Création du salon impossible.","No se pudo crear la sala."},
-        {"Opening room...","Ouverture du salon...","Abriendo sala..."},
+    constexpr UILanguage::Labels labels[]={
+        {"Waiting for rooms...","Recherche de salons...","Esperando salas...","Warte auf Räume...","In attesa di stanze..."},
+        {"Joining room...","Connexion au salon...","Entrando en la sala...","Raumbeitritt läuft...","Accesso alla stanza..."},
+        {"Connected!","Connecté !","¡Conectado!","Verbunden!","Connessione riuscita!"},
+        {"Could not join. Please try again.","Connexion impossible. Réessayez.","No se pudo conectar. Inténtalo de nuevo.","Beitritt fehlgeschlagen. Erneut versuchen.","Accesso fallito. Riprova."},
+        {"Name unavailable. Please choose another.","Nom indisponible. Choisissez-en un autre.","Nombre no disponible. Elige otro.","Name vergeben. Anderen Namen wählen.","Nome già in uso. Scegline un altro."},
+        {"Console identity already in use.","Identité de console déjà utilisée.","Identidad de consola ya en uso.","Konsolenkennung bereits in Gebrauch.","Identità della console già in uso."},
+        {"Already in a room. Leave it first.","Quittez d'abord le salon actuel.","Sal primero de la sala actual.","Zuerst den aktuellen Raum verlassen.","Esci prima dalla stanza attuale."},
+        {"Receiving file...","Réception du fichier...","Recibiendo archivo...","Datei wird empfangen...","Ricezione del file..."},
+        {"Saving file...","Sauvegarde du fichier...","Guardando archivo...","Datei wird gespeichert...","Salvataggio del file..."},
+        {"Saving file...","Sauvegarde du fichier...","Guardando archivo...","Datei wird gespeichert...","Salvataggio del file..."},
+        {"Host file unavailable. Please try again.","Fichier hôte indisponible. Réessayez.","Archivo del anfitrión no disponible.","Datei des Gastgebers nicht verfügbar.","File di chi ospita non disponibile."},
+        {"Incompatible or damaged host file.","Fichier hôte incompatible ou endommagé.","Archivo incompatible o dañado.","Gastgeberdatei inkompatibel oder defekt.","File ricevuto incompatibile o danneggiato."},
+        {"Could not save the received file.","Impossible de sauvegarder le fichier.","No se pudo guardar el archivo.","Empfangene Datei nicht gespeichert.","Impossibile salvare il file ricevuto."},
+        {"This file slot is no longer empty.","Cet emplacement n'est plus vide.","Este espacio ya no está vacío.","Speicherplatz bereits belegt.","Questo slot è già occupato."},
+        {"File saved. Room disconnected.","Fichier sauvegardé. Salon déconnecté.","Archivo guardado. Sala desconectada.","Datei gespeichert. Verbindung getrennt.","File salvato. Connessione interrotta."},
+        {"Waiting for host to start...","En attente du départ de l'hôte...","Esperando a que el anfitrión inicie...","Warte auf den Start durch den Gastgeber...","In attesa che chi ospita avvii il gioco..."},
+        {"Disconnecting...","Déconnexion...","Desconectando...","Verbindung wird getrennt...","Disconnessione..."},
+        {"Waiting for players to join...","En attente de joueurs...","Esperando a otros jugadores...","Warte auf weitere Spieler...","In attesa di altri giocatori..."},
+        {"Looking for matching room ID...","Recherche d'un ID de salon correspondant...","Buscando un ID de sala coincidente...","Suche nach passender Raum-ID...","Ricerca della stanza con lo stesso ID..."},
+        { "Could not host. Please try again.","Création du salon impossible.","No se pudo crear la sala.","Raum konnte nicht erstellt werden.","Impossibile creare la stanza."},
+        {"Opening room...","Ouverture du salon...","Abriendo sala...","Raum wird geöffnet...","Apertura della stanza..."},
     };
     const auto i=static_cast<unsigned>(s);
-    return labels[i<static_cast<unsigned>(Status::Count)?i:0][language==5?1:language==7?2:0];
+    return labels[i<static_cast<unsigned>(Status::Count)?i:0][UILanguage::MessageIndex(language)];
 }
 inline unsigned slot=3,choice=0;
 inline std::u16string name;

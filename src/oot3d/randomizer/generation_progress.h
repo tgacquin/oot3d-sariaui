@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "common/atomic_shared_ptr.h"
+#include "oot3d/ui_language.h"
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -72,10 +73,14 @@ inline void UpdatePresentation(std::int64_t now,bool active) {
 inline unsigned DisplayedAttempt() {return presentation.displayed;}
 inline float TransitionOpacity() {return presentation.opacity;}
 inline std::string Label(unsigned attempt,unsigned language) {
-    if(attempt<2 || attempt>AttemptLimit)
-        return language==4 || language==5?"Randomisation...":language==6 || language==7?"Aleatorizando...":"Randomizing...";
-    return (language==4 || language==5?"Tentative ":language==6 || language==7?"Intento ":"Attempt ")+
-        std::to_string(attempt)+(language==4 || language==5?" sur ":language==6 || language==7?" de ":" of ")+
-        std::to_string(AttemptLimit);
+    constexpr UILanguage::Labels generating{"Randomizing...","Randomisation...","Aleatorizando...",
+                                            "Zufallswelt wird erstellt...","Creazione del mondo casuale..."};
+    constexpr UILanguage::Labels prefix{"Attempt ","Tentative ","Intento ","Versuch ","Tentativo "};
+    constexpr UILanguage::Labels of{" of "," sur "," de "," von "," di "};
+    const auto index = UILanguage::MessageIndex(language);
+    if (attempt < 2 || attempt > AttemptLimit)
+        return std::string(generating[index]);
+    return std::string(prefix[index]) + std::to_string(attempt) +
+           std::string(of[index]) + std::to_string(AttemptLimit);
 }
 }

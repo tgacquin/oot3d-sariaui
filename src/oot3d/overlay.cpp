@@ -497,7 +497,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
         const float alpha=1-fade*fade*(3-2*fade);
         if(alpha>0) {
             const auto label=UILanguage::Pick("Press F1 to access settings",
-                "Appuyez sur F1 pour ouvrir les paramètres","Pulsa F1 para abrir los ajustes");
+                "Appuyez sur F1 pour ouvrir les paramètres","Pulsa F1 para abrir los ajustes","F1 öffnet die Einstellungen","Premi F1 per aprire le impostazioni");
             const float scale=std::clamp(float(height)/720.f,.8f,3.f);
             const float font_size=18*scale,margin=16*scale,padding=8*scale;
             const auto size=state.activity_font->CalcTextSizeA(font_size,FLT_MAX,0,label.data());
@@ -586,7 +586,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             break;
                         }
                     }
-                    if(ImGui::Combo("Game language",&language,"English\0Français\0Español\0")) {
+                    if(ImGui::Combo("Game language",&language,UILanguage::europe?"English\0Français\0Español\0Deutsch\0Italiano\0":"English\0Français\0Español\0")) {
                         if(defaults) defaults->setValue("General/initial_game_language",GameLanguage::Languages[language]);
                         else {
                             GameLanguage::game_language=GameLanguage::Languages[language];

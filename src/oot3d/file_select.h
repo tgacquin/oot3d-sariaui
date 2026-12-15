@@ -895,11 +895,11 @@ struct RandomizerBadgeState {
 template<class M> void RandomizerBadges(M& m,FileStatusText::Geometry& out,
         const FileStatusText::Assets& font,const Geometry& atlas,const Layout& layout,
         const std::array<Rect,Count>& bounds,unsigned retained=0) {
-    constexpr std::string_view label="RANDO";
+    const auto label=FileStatusText::Codepoints(UILanguage::Pick("RANDO","ALÉA","AZAR","ZUFALL","CASUALE"));
     constexpr float size=.7f,gap=5;
     const auto pose=PausePrompts::Valid(layout.randomizer_badge)?layout.randomizer_badge:PausePrompts::Pose{};
     float width=1;
-    for(char c:label) {
+    for(auto c:label) {
         const auto glyph=font.Find(c);if(!glyph || glyph->code!=unsigned(c))return;
         width+=glyph->width+1;
     }
@@ -922,7 +922,7 @@ template<class M> void RandomizerBadges(M& m,FileStatusText::Geometry& out,
         const float left=heart.left+40+(pose.x-gap)*t.sx-width*sx;
         const float y=heart.Y()+pose.y*t.sy-10*sy;
         float pen=0;
-        for(char c:label) {
+        for(auto c:label) {
             const auto glyph=font.Find(c);
             const float x=left+pen*sx;
             // Eight dark outline offsets followed by the colored face, matching the
@@ -1122,7 +1122,7 @@ inline std::string_view RandomizerPromptColumn() {
     return WidestPrompt({UILanguage::Randomizer(false),UILanguage::Randomizer(true)});
 }
 inline std::string_view NamePromptLabel(unsigned i) {
-    return i?UILanguage::Pick("Clear","Effacer","Borrar"):UILanguage::Pick("Choose","Choisir","Elegir");
+    return i?UILanguage::Pick("Clear","Effacer","Borrar","Löschen","Cancella"):UILanguage::Pick("Choose","Choisir","Elegir","Wählen","Scegli");
 }
 inline PausePrompts::Pose RandomizerPrompt(const Layout& layout) {
     const auto p=PausePrompts::Valid(layout.randomizer_prompt)?layout.randomizer_prompt:PausePrompts::Pose{};
@@ -1160,10 +1160,10 @@ inline FileStatusText::Geometry SeedDetails(const FileStatusText::Assets& font,
     const auto pose=PausePrompts::Valid(layout.seed_text)?layout.seed_text:PausePrompts::Pose{};
     const float x=ScreenLeft()+10+pose.x,bottom=218+pose.y;
     const float width=(400-2*ScreenLeft()-20)*pose.scale;
-    auto out=FileStatusText::Text(font,std::string(UILanguage::Pick("Seed: ","Graine : ","Semilla: "))+seed,x,bottom,width,.75f*pose.scale);
+    auto out=FileStatusText::Text(font,std::string(UILanguage::Pick("Seed: ","Graine : ","Semilla: ","Startwert: ","Seme: "))+seed,x,bottom,width,.75f*pose.scale);
     if(!room_id.empty()) {
         const float gap=std::isfinite(layout.room_id_gap)?std::clamp(layout.room_id_gap,0.f,60.f):3.f;
-        const auto line=FileStatusText::Text(font,std::string(UILanguage::Pick("Room ID: ","ID du salon : ","ID de sala: "))+room_id,x,bottom+(15+gap)*pose.scale,width,.75f*pose.scale);
+        const auto line=FileStatusText::Text(font,std::string(UILanguage::Pick("Room ID: ","ID du salon : ","ID de sala: ","Raum-ID: ","ID stanza: "))+room_id,x,bottom+(15+gap)*pose.scale,width,.75f*pose.scale);
         const unsigned n=out.count;
         if((n+line.count)*12<=out.positions.size()) {
             std::copy_n(line.positions.begin(),line.count*12,out.positions.begin()+n*12);

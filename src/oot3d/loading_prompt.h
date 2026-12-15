@@ -16,8 +16,8 @@ constexpr std::uint32_t ErrorMessageId=0xffef;
 constexpr std::uint32_t WaitingMessageId=0xffee;
 constexpr std::uint32_t StartingMessageId=0xffce;
 inline std::string_view StartingLabel(unsigned language=1) {
-    return language==4 || language==5?"Démarrage...":
-        language==6 || language==7?"Iniciando...":"Starting...";
+    constexpr UILanguage::Labels labels{"Starting...","Démarrage...","Iniciando...","Spiel startet...","Avvio..."};
+    return labels[UILanguage::MessageIndex(language)];
 }
 inline float Opacity(std::int64_t now_us,std::int64_t period=2000000) {
     // A smooth two-second breath, always legible; only the lettering pulses.
@@ -96,9 +96,10 @@ inline bool Prepare(std::vector<std::uint8_t>& bytes) {
     result.insert(result.end(),copy.begin(),copy.end());
     Write32(copy,0,ErrorMessageId);
     for(unsigned language=0;language<10;++language) {
-        const std::string_view label=language==4 || language==5?"MQ : désactivez enemizer et âmes normales.":
-            language==6 || language==7?"MQ: desactiva enemizer y almas normales.":
-            "MQ: disable enemizer and non-boss souls.";
+        constexpr UILanguage::Labels labels{"MQ: disable enemizer and non-boss souls.",
+            "MQ : désactivez enemizer et âmes normales.","MQ: desactiva enemizer y almas normales.",
+            "MQ: Gegner-Mix und normale Seelen aus.","MQ: disattiva nemici casuali e anime comuni."};
+        const auto label=labels[UILanguage::MessageIndex(language)];
         while(result.size()%4)result.push_back(0);
         const auto start=result.size();
         Write32(copy,16+language*8,start);

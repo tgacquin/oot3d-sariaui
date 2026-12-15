@@ -8,11 +8,13 @@ namespace OOT3D::ShardText {
 struct Patch {std::uint32_t id,slot;std::uint64_t fingerprint;unsigned size;std::span<const Messages::Edit> edits;};
 }
 #include "oot3d/messages/rumble_patches.h"
+#include "oot3d/messages/europe_rumble_patches.h"
 namespace OOT3D::ShardText {
 struct Variants {std::array<std::uint32_t,2> entries{};std::uint32_t signature=0;};
 inline Common::AtomicSharedPtr<const Variants> variants;
 inline void Reset() {variants.store(std::shared_ptr<const Variants>{});}
-inline bool Prepare(std::vector<std::uint8_t>& bytes) {
+inline bool Prepare(std::vector<std::uint8_t>& bytes,bool europe=false) {
+    const auto catalog=europe?std::span<const Patch>{EuropePatches}:std::span<const Patch>{Patches};
     Reset();using Messages::Read32;using Messages::Write32;
     if(bytes.size()<16 || bytes.size()>8*1024*1024 || Read32(bytes,0)!=0x4d51 || Read32(bytes,4)!=4)return false;
     const auto count=Read32(bytes,8);
@@ -24,7 +26,7 @@ inline bool Prepare(std::vector<std::uint8_t>& bytes) {
         if(id!=0x68 && id!=0x76f)continue;
         const unsigned index=id==0x68?0:1;if(next->entries[index])return false;
         std::vector<std::uint8_t> copy(bytes.begin()+entry,bytes.begin()+entry+96);
-        for(const auto& patch:Patches)if(patch.id==id) {
+        for(const auto& patch:catalog)if(patch.id==id) {
             const auto at=16+patch.slot*8,off=Read32(copy,at),size=Read32(copy,at+4);
             if(size!=patch.size || off<16+count*96 || off>bytes.size() || size>bytes.size()-off ||
                Messages::Fingerprint(std::span(bytes).subspan(off,size))!=patch.fingerprint)return false;
@@ -41,7 +43,7 @@ inline bool Prepare(std::vector<std::uint8_t>& bytes) {
         while(result.size()%4)result.push_back(0);
         next->entries[index]=result.size();result.insert(result.end(),copy.begin(),copy.end());
     }
-    if(found!=6)return false;
+    if(found!=catalog.size())return false;
     next->signature=result.size();for(auto word:{0x53484152u,0x4452554du})
         for(unsigned i=0;i<4;++i)result.push_back(word>>(i*8));
     bytes.swap(result);variants.store(std::shared_ptr<const Variants>(next));return true;

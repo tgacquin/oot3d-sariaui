@@ -74,9 +74,9 @@ inline void Receive(const Event& event,std::string nickname) {
     for(auto& c:nickname)if(static_cast<unsigned char>(c)<32 || c==127)c=' ';
     if(nickname.empty() || nickname.size()>64)return;
     std::scoped_lock lock(mutex);if(!connected.load() || game.empty() || event.game!=game)return;
-    const auto text=event.kind?nickname+std::string(UILanguage::Pick(" died."," a péri."," murió.")):
-        nickname+std::string(UILanguage::Pick(" got "," a obtenu "," obtuvo "))+
-        std::string(ItemPhrase(event.item))+std::string(UILanguage::Pick("!"," !","!"));
+    const auto text=event.kind?nickname+std::string(UILanguage::Pick(" died."," a péri."," murió."," ist gestorben."," ha perso la vita.")):
+        nickname+std::string(UILanguage::Pick(" got "," a obtenu "," obtuvo "," erhält: "," ottiene: "))+
+        std::string(ItemPhrase(event.item))+std::string(UILanguage::Pick("!"," !","!","!","!"));
     if(lines.size()>=5)lines.pop_front();
     lines.push_back({text,std::chrono::steady_clock::now()});
 }
@@ -87,7 +87,7 @@ inline void Presence(std::string nickname,bool joined) {
     if(!connected.load())return;
     if(joined)join_chimes=std::min(join_chimes+1,16u);
     if(lines.size()>=5)lines.pop_front();
-    lines.push_back({nickname+(joined?" has joined!":" has left!"),std::chrono::steady_clock::now()});
+    lines.push_back({nickname+std::string(joined?UILanguage::Pick(" has joined!"," a rejoint le salon !"," ha entrado en la sala."," ist beigetreten!"," è nella stanza!"):UILanguage::Pick(" has left!"," a quitté le salon."," ha salido de la sala."," hat den Raum verlassen."," ha lasciato la stanza.")),std::chrono::steady_clock::now()});
 }
 inline void Joined(std::string nickname) {Presence(std::move(nickname),true);}
 inline void Left(std::string nickname) {Presence(std::move(nickname),false);}

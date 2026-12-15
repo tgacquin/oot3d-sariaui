@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "oot3d/file_select.h"
+#include "oot3d/price_runtime.h"
 #include "oot3d/ocarina.h"
 #include "oot3d/boss_challenge.h"
 #include "oot3d/pause_prompt_assets.h"
@@ -7,6 +8,7 @@
 #include "oot3d/dungeon_location_assets.h"
 #include "oot3d/boss_title_assets.h"
 #include <cassert>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -29,16 +31,50 @@ template<class G> void Safe(const G& g) {
     }
 }
 int main(int argc,char** argv) {
-    assert(argc==2);const std::string root=argv[1];
-    const auto font=Read(root+"/message/us/ltn16.qbf"),icons=Read(root+"/message/parts.ctxb");
+    assert(argc==2 || argc==3);const std::string root=argv[1];
+    const bool europe=std::filesystem::exists(root+"/message/eu/eu.qm");
+    UILanguage::europe=europe;
+    const auto message_dir=root+(europe?"/message/eu/":"/message/us/");
+    auto archive=Read(message_dir+(europe?"eu.qm":"us.qm"));
+    assert(Messages::ApplyAll(archive,europe)==(europe?388:234));
+    if(argc==3) {
+        std::ofstream out(argv[2],std::ios::binary);
+        assert(out.write(reinterpret_cast<const char*>(archive.data()),archive.size()));
+    }
+    assert(Prices::PrepareTextVariants(archive,1,europe));
+    assert(ShardText::Prepare(archive,europe));
+    assert(LoadingPrompt::Prepare(archive));
+    const auto font=Read(message_dir+"ltn16.qbf"),icons=Read(root+"/message/parts.ctxb");
     const auto status=FileStatusText::MakeAssets(font);assert(status);
     FileStatusText::assets.store(std::make_shared<const FileStatusText::Assets>(*status));
     static_assert(P::TextWidth*P::TextHeight==128*1024); // No larger prompt texture allocation.
-    std::array<std::shared_ptr<const P::Assets>,3> images;
-    std::array<std::shared_ptr<DungeonLocation::Assets>,3> locations;
-    for(unsigned language:{1u,2u,5u}) {
+    std::array<std::shared_ptr<const P::Assets>,5> images;
+    std::array<std::shared_ptr<DungeonLocation::Assets>,5> locations;
+    for(unsigned language:{1u,2u,5u,3u,4u}) {
+        if (!europe && (language==3 || language==4)) continue;
         std::cerr<<"Checking language "<<language<<std::endl;
         UILanguage::active=language;const auto index=UILanguage::Index(language);
+        const auto slot=UILanguage::MessageLanguage();
+        const auto table=LoadingPrompt::entry.load();
+        auto check_entry=[&](unsigned at,std::string_view expected) {
+            const unsigned offset=Messages::Read32(archive,at+16+slot*8);
+            const unsigned size=Messages::Read32(archive,at+20+slot*8);
+            assert(offset+size<=archive.size());
+            std::string_view bytes(reinterpret_cast<const char*>(archive.data()+offset),size);
+            assert(bytes.find(expected)!=bytes.npos);
+        };
+        constexpr UILanguage::Labels generating{"Randomizing...","Randomisation...","Aleatorizando...",
+            "Zufallswelt wird erstellt...","Creazione del mondo casuale..."};
+        assert(Randomizer::GenerationProgress::Label(1,slot)==generating[index]);
+        check_entry(table->offset,generating[index]);
+        check_entry(table->retry_offsets[0],Randomizer::GenerationProgress::Label(2,slot));
+        check_entry(table->starting_offset,LoadingPrompt::StartingLabel(slot));
+        for(unsigned st=0;st<LoadingPrompt::RoomStatusCount;++st)
+            check_entry(table->room_offsets[st],RoomJoin::Label(static_cast<RoomJoin::Status>(st),slot));
+        check_entry(table->file_error_offsets[0],Randomizer::FileStatus::ErrorLabel(Randomizer::FileStatus::Error::Incompatible,slot));
+        constexpr UILanguage::Labels join{"Join room","Rejoindre","Unirse","Beitreten","Unisciti"};
+        constexpr UILanguage::Labels host{"Host room","Créer un salon","Crear sala","Raum erstellen","Crea stanza"};
+        assert(UILanguage::Join()==join[index] && UILanguage::Host(false)==host[index]);
         const auto image=P::MakeAssets(icons,font,{},language);assert(image);
         images[index]=std::make_shared<const P::Assets>(*image);
         const auto title=TitlePrompt::MakeAssets(font,language);assert(title && title->length);
@@ -186,5 +222,5 @@ int main(int argc,char** argv) {
     assert(hook->atlas_geometry.uvs==old_uvs && m.words==original_memory);
     assert(hook->frame_layout.parts[F::Prompt].scale==1);
     m.words[desc+12]=0xffffffff;assert(!F::MessageBounds(m,owner).Valid());
-    std::cout<<"EN/FR/ES labels, accents, capacities, viewport fitting, native message bounds, all 12 dungeon titles and 8 boss titles passed\n";
+    std::cout<<"Regional labels, accents, capacities, viewport fitting, native message bounds, all 12 dungeon titles and 8 boss titles passed\n";
 }

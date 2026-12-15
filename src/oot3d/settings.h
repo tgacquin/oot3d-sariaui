@@ -25,7 +25,7 @@ inline std::atomic<bool> enabled{true},dirty{false},requested{false};
 namespace GameLanguage {
 // The emulation thread saves these through the existing CFG service.
 // CFG system-language IDs, not OoT message-table slots (1, 5, 7).
-inline constexpr std::array<int,3> Languages{1,2,5};
+inline constexpr std::array<int,5> Languages{1,2,5,3,4};
 inline std::atomic<int> game_language{1},set_game_language{-1};
 inline std::atomic<int> game_language_status{0}; // Idle, pending, saved, failed.
 inline bool SupportedLanguage(int value) {

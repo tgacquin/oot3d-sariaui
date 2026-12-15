@@ -433,7 +433,7 @@ struct Hook {
             t.x+=(base[0]-matrix[3])*t.sx;
             t.y+=(base[1]-matrix[7])*t.sy;
         }
-        const auto hd=HUD::GetEffectiveLayout();const auto p=hd.hd_timer_text;
+        const auto hd=HUD::GetEffectiveLayout(HDFont::NumberAtlas::BossTimer);const auto p=hd.hd_timer_text;
         if(hd.hd_numbers && hd.hd_timer_numbers && TitleScreen::Valid({p.x,p.y,p.scale}) &&
            std::isfinite(hd.hd_timer_spacing) && hd.hd_timer_spacing>=-8 && hd.hd_timer_spacing<=24 &&
            (p.x!=0 || p.y!=0 || p.scale!=1 || hd.hd_timer_spacing!=0)) {
