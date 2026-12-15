@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "oot3d/region.h"
 #include "oot3d/world_map_assets.h"
+#include "oot3d/ui_language.h"
 #include "oot3d/world_map.h"
+#include "core/hle/service/cfg/cfg.h"
+#include "video_core/custom_textures/custom_tex_manager.h"
+#include "video_core/rasterizer_cache/surface_params.h"
 #include "oot3d/romfs_file.h"
 #include "oot3d/title_hooks.h"
 #include "core/core.h"
@@ -47,18 +52,19 @@ void Load(Core::System& system) {
     source_image.store(std::shared_ptr<const MapFrame::SourcePixels>{});
     LoadOutline();
     auto& loader=system.GetAppLoader();u64 program=0;
-    if(loader.ReadProgramId(program)!=Loader::ResultStatus::Success || program!=TitleScreen::ProgramId)return;
+    if(loader.ReadProgramId(program)!=Loader::ResultStatus::Success || !OOT3D::Region::Supported(program))return;
     std::shared_ptr<FileSys::RomFSReader> romfs;
     if(loader.ReadRomFS(romfs)!=Loader::ResultStatus::Success || !romfs)return;
-    constexpr std::array<std::u16string_view,3> path{u"menu",u"01_US_ENGLISH",u"menu_map_parts00.ctxb"};
-    const auto dungeon=ReadRomFSFile(*romfs,path);
+    const auto language=UILanguage::Menu(static_cast<unsigned>(Service::CFG::GetModule(system)->GetSystemLanguage()));
+    const std::array<std::u16string_view,3> path{u"menu",language,u"menu_map_parts00.ctxb"};
+    auto dungeon=ReadRomFSFile(*romfs,path);
     const auto paper=ExtractPaper(dungeon,[](std::uint64_t bits,unsigned x,unsigned y) {
         const auto c=Pica::Texture::SampleETC1Subtile(bits,x,y);return std::array{c.r(),c.g(),c.b()};
     });
     paper_image.store(std::shared_ptr<const PaperImage>(paper));
     if(!paper)LOG_WARNING(Frontend,"OoT3D overworld parchments: unsupported or missing dungeon atlas");
-    constexpr std::array<std::u16string_view,3> map_path{u"menu",u"01_US_ENGLISH",u"menu_map_parts01.ctxb"};
-    const auto atlas=ReadRomFSFile(*romfs,map_path);
+    const std::array<std::u16string_view,3> map_path{u"menu",language,u"menu_map_parts01.ctxb"};
+    auto atlas=ReadRomFSFile(*romfs,map_path);
     if(!paper || atlas.size()!=131144 || MapFrame::LE32(atlas,0)!=0x62787463 ||
        MapFrame::LE32(atlas,20)!=72 || MapFrame::LE32(atlas,44)!=(512|(256u<<16)) ||
        MapFrame::LE32(atlas,48)!=0x675b)return;

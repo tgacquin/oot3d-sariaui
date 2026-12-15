@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "oot3d/region.h"
 #include "oot3d/pause_prompt_assets.h"
 #include "oot3d/hd_font.h"
 #include "oot3d/hd_rupee_font.h"
@@ -46,11 +47,12 @@ void Load(Core::System& system) {
     QuestChoice::pixels.store(std::shared_ptr<const QuestChoice::Pixels>{});
     auto& loader=system.GetAppLoader();u64 program=0;
     if(loader.ReadProgramId(program)!=Loader::ResultStatus::Success ||
-       program!=TitleScreen::ProgramId)return;
+       !OOT3D::Region::Supported(program))return;
+    const auto menu_dir=program==Region::Europe?u"02_EU_ENGLISH":u"01_US_ENGLISH";
     std::shared_ptr<FileSys::RomFSReader> romfs;
     if(loader.ReadRomFS(romfs)!=Loader::ResultStatus::Success || !romfs)return;
     constexpr std::array<std::u16string_view,2> icon_path{u"message",u"parts.ctxb"};
-    constexpr std::array<std::u16string_view,3> map_icon_path{u"menu",u"01_US_ENGLISH",u"menu_map_parts00.ctxb"};
+    const std::array<std::u16string_view,3> map_icon_path{u"menu",menu_dir,u"menu_map_parts00.ctxb"};
     RoomPlayerIcon::pixels.store(RoomPlayerIcon::Extract(ReadRomFSFile(*romfs,map_icon_path),
         [](u64 value,unsigned x,unsigned y){return Pica::Texture::SampleETC1Subtile(value,x,y);}));
     constexpr std::array<std::u16string_view,2> loading_path{u"misc",u"throbber.ctxb"};
@@ -82,10 +84,12 @@ void Load(Core::System& system) {
         LOG_WARNING(Frontend,"OoT3D file particles: native floating-particle texture unavailable");
     if(const auto icon=LoadingIcon::MakePixels(ReadRomFSFile(*romfs,loading_path)))
         LoadingIcon::pixels.store(std::make_shared<const LoadingIcon::Pixels>(*icon));
-    constexpr std::array<std::u16string_view,3> font_path{u"message",u"us",u"ltn16.qbf"};
-    constexpr std::array<std::u16string_view,3> cursor_path{u"menu",u"01_US_ENGLISH",u"menu_cursor00.ctxb"};
-    constexpr std::array<std::u16string_view,3> background_path{u"menu",u"01_US_ENGLISH",u"common_bg01.ctxb"};
-    const std::array<std::u16string_view,4> quest_path{u"misc",u"us",UILanguage::active==2?u"french":UILanguage::active==5?u"spanish":u"english",u"ura.ctxb"};
+    const auto region=program==Region::Europe?u"eu":u"us";
+    const std::array<std::u16string_view,3> font_path{u"message",region,u"ltn16.qbf"};
+    const std::array<std::u16string_view,3> cursor_path{u"menu",menu_dir,u"menu_cursor00.ctxb"};
+    const std::array<std::u16string_view,3> background_path{u"menu",menu_dir,u"common_bg01.ctxb"};
+    constexpr std::array<std::u16string_view,5> challenge_languages{u"english",u"french",u"spanish",u"german",u"italian"};
+    const std::array<std::u16string_view,4> quest_path{u"misc",region,challenge_languages[UILanguage::Index(UILanguage::active)],u"ura.ctxb"};
     if(const auto quest=QuestChoice::MakePixels(ReadRomFSFile(*romfs,quest_path)))
         QuestChoice::pixels.store(std::shared_ptr<const QuestChoice::Pixels>(
             std::make_shared<QuestChoice::Pixels>(*quest)));
@@ -100,12 +104,11 @@ void Load(Core::System& system) {
     constexpr std::array<std::u16string_view,2> system_font_path{u"message",u"sys8.qbf"};
     if(!HDFont::LoadSystemArtwork(ReadRomFSFile(*romfs,system_font_path)))
         LOG_WARNING(Frontend,"OoT3D HD date/time font: unsupported system font; preserving native lettering");
-    constexpr std::array<std::u16string_view,3> number_path{u"menu",u"01_US_ENGLISH",u"num_all00.ctxb"};
-    const auto numbers=ReadRomFSFile(*romfs,number_path);
-    constexpr std::array<std::u16string_view,3> challenge_languages{u"english",u"french",u"spanish"};
-    for(unsigned language=0;language<challenge_languages.size();++language) {
-        const std::array<std::u16string_view,4> path{u"misc",u"us",challenge_languages[language],u"challenge00.ctxb"};
-        const auto bytes=ReadRomFSFile(*romfs,path);
+    const std::array<std::u16string_view,3> number_path{u"menu",menu_dir,u"num_all00.ctxb"};
+    auto numbers=ReadRomFSFile(*romfs,number_path);
+    for(unsigned language=0;language<(program==Region::Europe?5u:3u);++language) {
+        const std::array<std::u16string_view,4> path{u"misc",region,challenge_languages[language],u"challenge00.ctxb"};
+        auto bytes=ReadRomFSFile(*romfs,path);
         if(auto atlas=HDFont::DecodeBossTimerAtlas(bytes,
             [](u64 value,unsigned x,unsigned y){return Pica::Texture::SampleETC1Subtile(value,x,y);})) {
             atlas->hash=Common::CityHash64(reinterpret_cast<const char*>(bytes.data()+72),bytes.size()-72);

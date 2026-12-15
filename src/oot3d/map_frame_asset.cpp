@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "oot3d/region.h"
 #include "oot3d/map_frame_asset.h"
 #include "oot3d/map_cutout.h"
 #include "oot3d/world_map_assets.h"
@@ -22,7 +23,7 @@ void Load(Core::System& system) {
     LoadCutout();
     auto& loader=system.GetAppLoader();
     u64 program=0;
-    if (loader.ReadProgramId(program)!=Loader::ResultStatus::Success || program!=TitleScreen::ProgramId) return;
+    if (loader.ReadProgramId(program)!=Loader::ResultStatus::Success || !OOT3D::Region::Supported(program)) return;
     std::shared_ptr<FileSys::RomFSReader> romfs;
     if (loader.ReadRomFS(romfs)!=Loader::ResultStatus::Success || !romfs) return;
     const auto source=ReadSource(*romfs);

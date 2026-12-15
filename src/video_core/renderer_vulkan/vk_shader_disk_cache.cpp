@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include "oot3d/region.h"
 #include "common/common_paths.h"
 #include "common/file_util.h"
 #include "common/scm_rev.h"
@@ -160,11 +161,11 @@ std::optional<std::pair<u64, Shader* const>> ShaderDiskCache::UseFragmentShader(
 
     FSConfig fs_config{regs};
 #ifdef ENABLE_OOT3D_PRESENTATION
-    if(title_id==0x0004000000033500ULL && (pickup_fog || user.torch_fog ||
+    if(OOT3D::Region::Supported(title_id) && (pickup_fog || user.torch_fog ||
        OOT3D::Interpolation::Waterfall::FogCandidate(regs,OOT3D::Interpolation::native_scene.load())) &&
        fs_config.texture.fog_mode==Pica::TexturingRegs::FogMode::None)
         fs_config.texture.fog_mode.Assign(Pica::TexturingRegs::FogMode::Fog);
-    if(title_id==0x0004000000033500ULL && OOT3D::PlayerGraphics::disable_fog.load() &&
+    if(OOT3D::Region::Supported(title_id) && OOT3D::PlayerGraphics::disable_fog.load() &&
        fs_config.texture.fog_mode==Pica::TexturingRegs::FogMode::Fog)
         fs_config.texture.fog_mode.Assign(Pica::TexturingRegs::FogMode::None);
 #endif

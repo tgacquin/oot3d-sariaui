@@ -14,11 +14,19 @@ if [[ ${1:-} == --player2 ]]; then
     shift
 fi
 if [[ $# -gt 1 ]]; then
-    echo "Usage: $0 [--player2] [path-to-game.cci]" >&2
+    echo "Usage: $0 [--player2] [usa | pal | path-to-game.cci]" >&2
     exit 1
 fi
 if [[ $# -eq 1 ]]; then
-    rom="$1"
+    case "$1" in
+        usa|pal)
+            rom="$project_dir/private/regions/$1.cci"
+            if [[ "$1" == pal ]]; then
+                profile="$profile-pal"
+            fi
+            ;;
+        *) rom="$1" ;;
+    esac
 else
     shopt -s nullglob
     roms=("$project_dir"/*.cci "$project_dir/private"/*.cci "$project_dir/private/game"/*.cci)
@@ -35,7 +43,7 @@ fi
 rom="$(cd "$(dirname "$rom")" && pwd)/$(basename "$rom")"
 export OOT3D_USER_PATH="$project_dir/private/$profile"
 mkdir -p "$OOT3D_USER_PATH"
-if [[ $profile == user-player2 ]]; then
+if [[ $profile == user-player2* ]]; then
     exec /usr/bin/open -n --env "OOT3D_USER_PATH=$OOT3D_USER_PATH" "$bundle" --args "$rom"
 fi
 exec "$app" "$rom"

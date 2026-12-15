@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include "oot3d/region.h"
 #include <cstring>
 #include <memory>
 #include <span>
@@ -629,7 +630,7 @@ Loader::ResultStatus NCCHContainer::ReadRomFS(std::shared_ptr<RomFSReader>& romf
                     GetModId(ncch_header.program_id));
     bool presentation_text = false;
 #ifdef ENABLE_OOT3D_PRESENTATION
-    presentation_text = ncch_header.program_id == 0x0004000000033500ULL;
+    presentation_text = OOT3D::Region::Supported(ncch_header.program_id);
 #endif
     if (!is_proto && use_layered_fs &&
         (presentation_text || FileUtil::Exists(path + "romfs/") || FileUtil::Exists(path + "romfs_ext/"))) {

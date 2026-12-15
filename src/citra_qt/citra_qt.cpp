@@ -1,3 +1,4 @@
+#include "oot3d/region.h"
 #include "citra_qt/configuration/configure_input.h"
 #include <QDialogButtonBox>
 #ifdef ENABLE_MM3D_GAME_FOLDER
@@ -2415,7 +2416,7 @@ void GMainWindow::ConnectWidgetEvents() {
     OOT3D::Rumble::strength = std::clamp(oot_editor_config->value(QStringLiteral("Controller/rumble_strength"), 100).toInt(), 0, 100);
     auto* oot_rumble_timer = new QTimer(this);
     connect(oot_rumble_timer, &QTimer::timeout, this, [this, was_active = false]() mutable {
-        const bool running = game_title_id == OOT3D::TitleScreen::ProgramId &&
+        const bool running = OOT3D::Region::Supported(game_title_id) &&
             emu_thread && emu_thread->IsRunning() && !system.frame_limiter.IsFrameAdvancing();
         OOT3D::Rumble::running = running;
         OOT3D::Rumble::sync_impacts_to_present =
@@ -2435,7 +2436,7 @@ void GMainWindow::ConnectWidgetEvents() {
         if (OOT3D::IsPlayerBuild() && controller_ticks++ % 15 == 0)
             AutoConfigureController(system, *config);
         OOT3D::Interpolation::Timing::display_request_fps =
-            game_title_id == OOT3D::TitleScreen::ProgramId && emu_thread &&
+            OOT3D::Region::Supported(game_title_id) && emu_thread &&
             emu_thread->IsRunning()
                 ? std::max(OOT3D::Interpolation::menu_page.load()!=OOT3D::Interpolation::MenuPage::None?60:0,
                            OOT3D::Interpolation::Replaying()?OOT3D::Interpolation::TargetFPS():0) : 0;
@@ -2446,7 +2447,7 @@ void GMainWindow::ConnectWidgetEvents() {
                 ++OOT3D::Interpolation::generation;
         }
         if(multiplayer_state) {
-            const bool oot=game_title_id==OOT3D::TitleScreen::ProgramId && system.IsPoweredOn();
+            const bool oot=OOT3D::Region::Supported(game_title_id) && system.IsPoweredOn();
             if(multiplayer_state->UpdateOotSettings(oot))config->Save();
             for(auto* action:{ui->action_View_Lobby,ui->action_Start_Room,ui->action_Connect_To_Room}) {
                 action->setEnabled(!oot);
@@ -2523,7 +2524,7 @@ void GMainWindow::ConnectWidgetEvents() {
         OOT3D::custom_textures=Settings::values.custom_textures.GetValue();
         if(OOT3D::open_texture_folder.exchange(false)) {
             const auto path=QString::fromStdString(fmt::format("{}textures/{:016X}",
-                FileUtil::GetUserPath(FileUtil::UserPath::LoadDir),OOT3D::TitleScreen::ProgramId));
+                FileUtil::GetUserPath(FileUtil::UserPath::LoadDir),game_title_id));
             OOT3D::texture_folder_failed=!(QDir().mkpath(path) &&
                 QDesktopServices::openUrl(QUrl::fromLocalFile(path)));
         }

@@ -247,6 +247,8 @@ if (ENABLE_OOT3D_PRESENTATION)
     target_link_libraries(video_core PRIVATE oot3d_overlay oot3d_hd_font)
     target_link_libraries(citra_qt PRIVATE oot3d_overlay oot3d_randomizer_data oot3d_hd_font)
     target_link_libraries(citra_core PRIVATE oot3d_randomizer_data oot3d_hd_font)
+    # ui_language.h selects ROM assets and is not a Qt Designer form.
+    set_source_files_properties(oot3d/world_map_assets.cpp TARGET_DIRECTORY citra_qt PROPERTIES SKIP_AUTOUIC ON)
     target_sources(citra_qt PRIVATE oot3d/map_frame_asset.cpp oot3d/world_map_assets.cpp oot3d/dpad_assets.cpp
         oot3d/pause_prompt_assets.cpp oot3d/release_defaults.qrc)
 endif()

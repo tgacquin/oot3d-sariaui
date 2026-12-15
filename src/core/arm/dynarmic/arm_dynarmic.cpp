@@ -1,4 +1,5 @@
 #ifdef ENABLE_OOT3D_PRESENTATION
+#include "oot3d/region.h"
 #include <bit>
 #include <span>
 #include "oot3d/hd_font.h"
@@ -539,7 +540,7 @@ public:
                 Memory::MemorySystem& memory;
                 std::optional<u32> Read(u32 at) { return memory.Read32OrNullopt(at); }
             } code{memory};
-            if (process && process->codeset && process->codeset->program_id == OOT3D::TitleScreen::ProgramId) {
+            if (process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id)) {
                 const auto& data = process->codeset->DataSegment();
                 if (u64(data.addr) + data.size == OOT3D::FrameLights::End &&
                     OOT3D::FrameLights::CodeMatches(code))
@@ -551,7 +552,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::GraphicsMemory::Supported(code))return OOT3D::GraphicsMemory::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::GraphicsAllocations::Instruction(vaddr,*instruction)!=*instruction) {
@@ -559,7 +560,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::GraphicsAllocations::CodeMatches(code))
                 return OOT3D::GraphicsAllocations::Instruction(vaddr,*instruction);
         }
@@ -568,7 +569,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::HeapDiagnostics::CodeMatches(code))return OOT3D::HeapDiagnostics::Instruction(vaddr,*instruction);
         }
         if(instruction && vaddr==OOT3D::Prices::TextSite.pc && *instruction==OOT3D::Prices::TextSite.instruction) {
@@ -576,7 +577,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::Prices::TextCodeMatches(code))return 0xef000000|OOT3D::Prices::TextSVC;
         }
         if (instruction && OOT3D::Randomizer::Instruction(vaddr,*instruction)!=*instruction) {
@@ -584,7 +585,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::Randomizer::CodeMatches(code))
                 return OOT3D::Randomizer::Instruction(vaddr,*instruction);
         }
@@ -592,7 +593,7 @@ public:
         if(instruction && OOT3D::AreaLoadTrace::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             OotMappedMemory guest{memory,process.get()};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::AreaLoadTrace::CodeMatches(guest))
                 return OOT3D::AreaLoadTrace::Instruction(vaddr,*instruction);
         }
@@ -603,7 +604,7 @@ public:
             } code{memory};
             const auto process = parent.system.Kernel().GetCurrentProcess();
             if (process && process->codeset &&
-                process->codeset->program_id == OOT3D::TitleScreen::ProgramId &&
+                OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::HDFont::CodeMatches(code))
                 return OOT3D::HDFont::Instruction(vaddr, *instruction);
         }
@@ -612,7 +613,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::MasterQuest::CodeMatches(code))
                 return OOT3D::MasterQuest::Instruction(vaddr,*instruction);
         }
@@ -621,7 +622,7 @@ public:
                 std::optional<u32> Read(u32 at){return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::MinimapControl::CodeMatches(code))
                 return OOT3D::MinimapControl::Instruction(vaddr,*instruction);
         }
@@ -630,7 +631,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::FileSelectTiming::CodeMatches(code))
                 return OOT3D::FileSelectTiming::Instruction(vaddr,*instruction);
         }
@@ -639,7 +640,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::HeartPulse::CodeMatches(code))return OOT3D::HeartPulse::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::BossChallenge::Instruction(vaddr,*instruction)!=*instruction) {
@@ -647,7 +648,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::BossChallenge::CodeMatches(code))return OOT3D::BossChallenge::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::DeathMenu::Instruction(vaddr,*instruction)!=*instruction) {
@@ -655,7 +656,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::DeathMenu::CodeMatches(code))return OOT3D::DeathMenu::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::FileSelect::Instruction(vaddr,*instruction)!=*instruction) {
@@ -663,7 +664,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::FileSelect::CodeMatches(code))return OOT3D::FileSelect::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Ocarina::Instruction(vaddr,*instruction)!=*instruction) {
@@ -671,7 +672,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::Ocarina::CodeMatches(code))return OOT3D::Ocarina::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::PauseFramerate::Instruction(vaddr,*instruction)!=*instruction) {
@@ -679,7 +680,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::PauseFramerate::CodeMatches(code) && OOT3D::PauseDescription::CodeMatches(code))
                 return OOT3D::PauseFramerate::Instruction(vaddr,*instruction);
         }
@@ -688,7 +689,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::PauseDescription::CodeMatches(code))
                 return OOT3D::PauseDescription::Instruction(vaddr,*instruction);
         }
@@ -697,7 +698,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::PauseHeader::CodeMatches(code))return OOT3D::PauseHeader::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::PauseMenu::Instruction(vaddr,*instruction)!=*instruction) {
@@ -705,7 +706,7 @@ public:
                 std::optional<u32> Read(u32 at) { return memory.Read32OrNullopt(at); }
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::PauseMenu::CodeMatches(code))
                 return OOT3D::PauseMenu::Instruction(vaddr,*instruction);
         }
@@ -714,7 +715,7 @@ public:
                 std::optional<u32> Read(u32 at) { return memory.Read32OrNullopt(at); }
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::OrbitCamera::CodeMatches(code))
                 return OOT3D::OrbitCamera::Instruction(vaddr,*instruction);
         }
@@ -723,7 +724,7 @@ public:
                 std::optional<u32> Read(u32 at) { return memory.Read32OrNullopt(at); }
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::DialogueCamera::CodeMatches(code))
                 return OOT3D::DialogueCamera::Instruction(vaddr,*instruction);
         }
@@ -734,7 +735,7 @@ public:
                 std::optional<u32> Read(u32 at) { return memory.Read32OrNullopt(at); }
             } code{memory};
             if (process && process->codeset &&
-                process->codeset->program_id == OOT3D::TitleScreen::ProgramId &&
+                OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::Camera::CodeMatches(code))
                 return OOT3D::Camera::Instruction(vaddr, *instruction);
         }
@@ -744,50 +745,50 @@ public:
             } code{memory};
             const auto process = parent.system.Kernel().GetCurrentProcess();
             if (process && process->codeset &&
-                process->codeset->program_id == OOT3D::TitleScreen::ProgramId &&
+                OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::ScreenModels::CodeMatches(code))
                 return OOT3D::ScreenModels::Instruction(vaddr, *instruction);
         }
         if(instruction && OOT3D::ItemEquip::Instruction(vaddr,*instruction)!=*instruction) {
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::ItemEquip::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::ItemEquip::CodeMatches(code))
                 return OOT3D::ItemEquip::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::ItemUse::Instruction(vaddr,*instruction)!=*instruction) {
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::ItemUse::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::ItemUse::CodeMatches(code))
                 return OOT3D::ItemUse::Instruction(vaddr,*instruction);
         }
         if(instruction&&OOT3D::Music::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 at){return memory.Read32OrNullopt(at);}} code{memory};
-            if(process&&process->codeset&&process->codeset->program_id==0x0004000000033500ULL&&OOT3D::Music::CodeMatches(code))
+            if(process&&process->codeset&&OOT3D::Region::Supported(process->codeset->program_id)&&OOT3D::Music::CodeMatches(code))
                 return OOT3D::Music::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Rumble::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::Rumble::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::Rumble::CodeMatches(code))
                 return OOT3D::Rumble::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Difficulty::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::Difficulty::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::Difficulty::CodeMatches(code))
                 return OOT3D::Difficulty::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Prices::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::Prices::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::Prices::CodeMatches(code))
                 return OOT3D::Prices::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Shops::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::Shops::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::Shops::CodeMatches(code))
                 return OOT3D::Shops::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::ActorDrawDistance::Instruction(vaddr,*instruction)!=*instruction) {
@@ -795,14 +796,14 @@ public:
             struct Code { Memory::MemorySystem& memory;
                 std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}
             } code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::ActorDrawDistance::CodeMatches(code))
                 return OOT3D::ActorDrawDistance::Instruction(vaddr,*instruction);
         }
         if(instruction && (vaddr==OOT3D::SunReadbackProbe::Entry || vaddr==OOT3D::SunReadbackProbe::Load)) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId) {
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id)) {
                 if(OOT3D::SunReadbackProbe::CodeMatches(code)) {
                     OOT3D::SunReadbackProbe::installed.fetch_or(vaddr==OOT3D::SunReadbackProbe::Entry?1:2);
                     return OOT3D::SunReadbackProbe::Instruction(vaddr,*instruction);
@@ -814,32 +815,32 @@ public:
         if(instruction && OOT3D::ArrowCycle::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::ArrowCycle::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::ArrowCycle::CodeMatches(code))
                 return OOT3D::ArrowCycle::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::QOL::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::QOL::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::QOL::CodeMatches(code))
                 return OOT3D::QOL::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Interpolation::Pose::FishingFoliage::Instruction(vaddr,*instruction)!=*instruction) {
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::Interpolation::Pose::FishingFoliage::CodeMatches(code))
                 return OOT3D::Interpolation::Pose::FishingFoliage::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Interpolation::Pose::Instruction(vaddr,*instruction)!=*instruction) {
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::Interpolation::Pose::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::Interpolation::Pose::CodeMatches(code))
                 return OOT3D::Interpolation::Pose::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Interpolation::Instruction(vaddr,*instruction)!=*instruction) {
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId && OOT3D::Interpolation::CodeMatches(code))
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::Interpolation::CodeMatches(code))
                 return OOT3D::Interpolation::Instruction(vaddr,*instruction);
         }
         if (instruction && OOT3D::DPad::Instruction(vaddr,*instruction)!=*instruction) {
@@ -847,7 +848,7 @@ public:
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
             } code{memory};
             const auto process=parent.system.Kernel().GetCurrentProcess();
-            if(process && process->codeset && process->codeset->program_id==OOT3D::TitleScreen::ProgramId &&
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
                OOT3D::DPad::CodeMatches(code))return OOT3D::DPad::Instruction(vaddr,*instruction);
         }
         if (instruction && OOT3D::HUD::Instruction(vaddr, *instruction) != *instruction) {
@@ -856,7 +857,7 @@ public:
             } code{memory};
             const auto process = parent.system.Kernel().GetCurrentProcess();
             if (process && process->codeset &&
-                process->codeset->program_id == OOT3D::TitleScreen::ProgramId &&
+                OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::HUD::CodeMatches(code))
                 return OOT3D::HUD::Instruction(vaddr, *instruction);
         }
@@ -866,7 +867,7 @@ public:
             } code{memory};
             const auto process = parent.system.Kernel().GetCurrentProcess();
             if (process && process->codeset &&
-                process->codeset->program_id == OOT3D::TitleScreen::ProgramId &&
+                OOT3D::Region::Supported(process->codeset->program_id) &&
                 OOT3D::TitleScreen::CodeMatches(code))
                 return OOT3D::TitleScreen::Instruction(vaddr, *instruction);
         }

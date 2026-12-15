@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "oot3d/region.h"
 #include "oot3d/dpad_assets.h"
 #include "oot3d/randomizer/icons.h"
 #include "oot3d/romfs_file.h"
@@ -15,15 +16,16 @@ void Load(Core::System& system) {
     for(auto& image:textures)image.store(std::shared_ptr<const Pixels>{});
     auto& loader=system.GetAppLoader();u64 program=0;
     if(loader.ReadProgramId(program)!=Loader::ResultStatus::Success ||
-       program!=TitleScreen::ProgramId)return;
+       !OOT3D::Region::Supported(program))return;
+    const auto menu_dir=program==Region::Europe?u"02_EU_ENGLISH":u"01_US_ENGLISH";
     std::shared_ptr<FileSys::RomFSReader> romfs;
     if(loader.ReadRomFS(romfs)!=Loader::ResultStatus::Success || !romfs)return;
-    constexpr std::array<std::u16string_view,3> item_path{
-        u"menu",u"01_US_ENGLISH",u"icon_item_menu00.ctxb"};
-    constexpr std::array<std::u16string_view,3> menu_path{
-        u"menu",u"01_US_ENGLISH",u"menu_top_parts00.ctxb"};
-    constexpr std::array<std::u16string_view,3> song_path{
-        u"menu",u"01_US_ENGLISH",u"menu_okarina_parts00.ctxb"};
+    const std::array<std::u16string_view,3> item_path{
+        u"menu",menu_dir,u"icon_item_menu00.ctxb"};
+    const std::array<std::u16string_view,3> menu_path{
+        u"menu",menu_dir,u"menu_top_parts00.ctxb"};
+    const std::array<std::u16string_view,3> song_path{
+        u"menu",menu_dir,u"menu_okarina_parts00.ctxb"};
     auto items=ReadRomFSFile(*romfs,item_path),menu=ReadRomFSFile(*romfs,menu_path);
     if(!ValidAtlas(items,512,512,0x675b,262144) ||
        !ValidAtlas(menu,512,256,0x80336752,262144)) {

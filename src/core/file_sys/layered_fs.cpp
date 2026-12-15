@@ -2,6 +2,7 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include "oot3d/region.h"
 #include <algorithm>
 #include <cstring>
 #include "common/alignment.h"
@@ -86,7 +87,7 @@ void LayeredFS::Load() {
     }
 
 #ifdef ENABLE_OOT3D_PRESENTATION
-    if (program_id == OOT3D::Messages::ProgramId) {
+    if (OOT3D::Region::Supported(program_id)) {
         const auto parent = directory_path_map.find("/actor/");
         const std::string path = "/actor/zelda_ootr_assets.zar";
         if (parent != directory_path_map.end() && !file_path_map.contains(path)) {
@@ -120,21 +121,22 @@ u64 LayeredFS::AdjustReadDelayNs(u64 native_delay) const {
 
 void LayeredFS::ApplyPresentationText() {
 #ifdef ENABLE_OOT3D_PRESENTATION
-    if(program_id!=OOT3D::Messages::ProgramId)return;
+    if(!OOT3D::Region::Supported(program_id))return;
     OOT3D::ShardText::Reset();
     OOT3D::ControlSwap::ResetText();
     OOT3D::Difficulty::price_text_ready=false;
     OOT3D::LoadingPrompt::entry.store(std::shared_ptr<const OOT3D::LoadingPrompt::Entry>{});
-    const auto found=file_path_map.find("/message/us/us.qm");
+    const bool europe=program_id==OOT3D::Region::Europe;
+    const auto found=file_path_map.find(europe?"/message/eu/eu.qm":"/message/us/us.qm");
     if(found==file_path_map.end())return;
     auto& relocation=found->second->relocation;
     // Explicit user replacements and patches retain precedence.
     if(relocation.type!=0 || relocation.size>4*1024*1024)return;
     std::vector<u8> bytes(relocation.size);
     if(romfs->ReadFile(relocation.original_offset,bytes.size(),bytes.data())!=bytes.size())return;
-    const auto count=OOT3D::Messages::ApplyAll(bytes);
-    const bool prices=OOT3D::Prices::PrepareTextVariants(bytes,OOT3D::Difficulty::active_price_multiplier.load());
-    const bool shard_text=OOT3D::ShardText::Prepare(bytes);
+    const auto count=OOT3D::Messages::ApplyAll(bytes,europe);
+    const bool prices=OOT3D::Prices::PrepareTextVariants(bytes,OOT3D::Difficulty::active_price_multiplier.load(),europe);
+    const bool shard_text=OOT3D::ShardText::Prepare(bytes,europe);
     const bool loading_prompt=OOT3D::LoadingPrompt::Prepare(bytes);
     const bool swapped_controls=OOT3D::ControlSwap::PrepareText(bytes);
     OOT3D::Difficulty::price_text_ready=prices;

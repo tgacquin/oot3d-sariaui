@@ -1,5 +1,8 @@
 #ifdef ENABLE_OOT3D_PRESENTATION
+#include "oot3d/region.h"
 #include "oot3d/randomizer/hooks.h"
+#include "oot3d/europe_layout.h"
+#include "oot3d/ui_language.h"
 #include "oot3d/frame_lights.h"
 #endif
 // Copyright 2014-2026 Citra Emulator Project / Azahar Emulator Project
@@ -88,7 +91,7 @@ std::pair<std::optional<Kernel::MemoryMode>, ResultStatus> AppLoader_NCCH::LoadK
     u64 program_id = 0;
     if (mode == Kernel::MemoryMode::Prod &&
         ReadProgramId(program_id) == ResultStatus::Success &&
-        program_id == OOT3D::TitleScreen::ProgramId) {
+        OOT3D::Region::Supported(program_id)) {
         // Reserve the supported 96 MiB application budget at process startup.
         // The injected runtime consumes part of the original 64 MiB budget,
         // and randomized enemy objects can exhaust the remaining SystemArena.
@@ -172,6 +175,7 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
         // TODO(yuriks): Not sure if the bss size is added to the page-aligned .data size or just
         //               to the regular size. Playing it safe for now.
         u32 bss_page_size = (overlay_ncch->exheader_header.codeset_info.bss_size + 0xFFF) & ~0xFFF;
+        [[maybe_unused]] const auto executable_size=code.size();
         code.resize(code.size() + bss_page_size, 0);
 
         codeset->DataSegment().offset =
@@ -188,8 +192,13 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
             return patch_result;
 
 #ifdef ENABLE_OOT3D_PRESENTATION
+        OOT3D::UILanguage::europe=program_id==OOT3D::Region::Europe;
+        if(OOT3D::UILanguage::europe && !OOT3D::EuropeLayout::Align(std::span{code}.first(executable_size))) {
+            LOG_ERROR(Loader,"SariaUI requires the original European Rev 1 executable for its regional hooks");
+            return ResultStatus::ErrorInvalidFormat;
+        }
         OOT3D::Randomizer::ResetProcess();
-        if (program_id == OOT3D::TitleScreen::ProgramId) {
+        if (OOT3D::Region::Supported(program_id)) {
             struct CodeMemory {
                 const std::vector<u8>& bytes;
                 const CodeSet& segments;
@@ -272,7 +281,7 @@ ResultStatus AppLoader_NCCH::LoadExec(std::shared_ptr<Kernel::Process>& process)
                                                    static_cast<s32>(new_limit));
         }
 #ifdef ENABLE_OOT3D_PRESENTATION
-        if (program_id == OOT3D::TitleScreen::ProgramId) {
+        if (OOT3D::Region::Supported(program_id)) {
             LOG_INFO(Loader, "OoT3D application memory: mode={} commit_limit={} MiB",
                      static_cast<unsigned>(o3ds_mode),
                      process->resource_limit->GetLimitValue(Kernel::ResourceLimitType::Commit) /
