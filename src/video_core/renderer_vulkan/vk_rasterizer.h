@@ -79,6 +79,7 @@
 #include "video_core/renderer_vulkan/vk_texture_runtime.h"
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "video_core/renderer_vulkan/vk_hd_font.h"
+#include "video_core/renderer_vulkan/vk_world_map_pack.h"
 #include "video_core/renderer_vulkan/vk_remote_names.h"
 #endif
 
@@ -357,7 +358,7 @@ private:
     void SyncAndUploadLUTsLF();
 
     /// Syncs all enabled PICA texture units
-    void SyncTextureUnits(const Framebuffer* framebuffer);
+    void SyncTextureUnits(const Framebuffer* framebuffer, bool allow_map_pack=true);
 
     /// Syncs all utility textures in the fragment shader.
     void SyncUtilityTextures(const Framebuffer* framebuffer);
@@ -418,6 +419,8 @@ private:
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION
     HDFontCache hd_fonts;
+    WorldMapPack world_map_pack;
+    bool oot_world_map_pack=false;
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
     std::array<std::unique_ptr<Surface>,2> pause_images;

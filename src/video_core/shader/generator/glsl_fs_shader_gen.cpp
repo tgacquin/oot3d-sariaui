@@ -106,6 +106,7 @@ R"(    vec4 heart_contour_shape[4];
     vec4 heart_contour_softness;
     vec4 heart_pigment;
     vec4 rupee_digit_outline;
+    vec4 map_pack[14];
 )"
 #endif
 R"(};
@@ -1844,6 +1845,56 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
     }
 
 #ifdef ENABLE_OOT3D_PRESENTATION
+    if(texture_unit==0 && user.world_map_pack) {
+        out += R"(
+    vec2 point = mix(map_pack[0].xy, map_pack[0].zw, texcoord0);
+    bool dungeonPaper = map_pack[6].w < 0.0;
+    vec4 ink = vec4(0.0);
+    vec2 mask = vec2(0.0);
+    if (!dungeonPaper) {
+    vec2 uv = (point - map_pack[1].xy) / (map_pack[1].zw - map_pack[1].xy);
+    vec2 pixel = mix(map_pack[2].xy, map_pack[2].zw, uv);
+    mask = texture(tex0, clamp((pixel + 48.0) / vec2(416,336), 0.0, 1.0)).rg;
+    if (all(greaterThanEqual(uv, vec2(0))) && all(lessThanEqual(uv, vec2(1)))) {
+        vec2 atlas = clamp(pixel, vec2(0.5), vec2(319.5,239.5)) / vec2(512,256);
+        ink = textureLod(tex1, vec2(atlas.x, 1.0-atlas.y), 0.0);
+        ink.a *= mask.r;
+        ink.rgb *= map_pack[3].rgb;
+    }
+    }
+    vec4 color = ink;
+    if (ink.a < 1.0) {
+        vec3 paper = vec3(0.0);
+        float opacity = 0.0, sum = 0.0;
+        if (map_pack[6].w > 0.5) {
+            vec2 paperUV=(point-map_pack[13].xy)/(map_pack[13].zw-map_pack[13].xy);
+            vec4 backing=textureLod(tex2,clamp(paperUV,0.0,1.0),0.0);
+            paper=backing.rgb;opacity=backing.a;sum=1.0;
+        } else for (int i=0; i<6; ++i) {
+            vec4 box = map_pack[7+i];
+            if (box.z <= box.x || any(lessThan(point,box.xy)) || any(greaterThan(point,box.zw))) continue;
+            vec2 p = (point-box.xy)/(box.zw-box.xy);
+            vec2 atlas = (vec2(256.5,0.5)+p*vec2(207,175))/vec2(512,256);
+            vec4 sheet = textureLod(tex2,vec2(atlas.x,1.0-atlas.y),0.0);
+            vec2 edge = min(point-box.xy,box.zw-point);
+            float weight = sheet.a * max(0.00001,smoothstep(0.0,max(0.00001,map_pack[4].w),min(edge.x,edge.y)));
+            sum += weight; paper += weight*sheet.rgb; opacity=max(opacity,sheet.a);
+        }
+        float shadow=mask.g*map_pack[3].w;
+        float backing=shadow+(1.0-shadow)*opacity;
+        float alpha=ink.a+(1.0-ink.a)*backing;
+        vec3 rgb=ink.a*ink.rgb+(1.0-ink.a)*(1.0-shadow)*opacity*
+                 map_pack[4].rgb*(paper/max(sum,0.00001));
+        color=vec4(rgb/max(alpha,0.00001),alpha);
+    }
+    vec4 fade=map_pack[5];
+    float shade=fade.y>0.0 ? fade.z*pow(1.0-smoothstep(0.0,1.0,(point.y-fade.x)/fade.y),fade.w) : 0.0;
+    color.rgb=mix(color.rgb,map_pack[6].rgb,shade);
+    return color;
+}
+)";
+        return;
+    }
     if(texture_unit==0 && user.boss_text) {
         // Reproduce the alpha-only native font input to the guest combiner.
         out += "return vec4(0.0, 0.0, 0.0, texture(tex0, texcoord0).a);\n}\n";

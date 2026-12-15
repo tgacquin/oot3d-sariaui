@@ -2,6 +2,7 @@
 #pragma once
 #include "common/atomic_shared_ptr.h"
 #include "oot3d/world_map_assets.h"
+#include "oot3d/world_map_pack.h"
 #include "oot3d/dungeon_sides.h"
 #include "oot3d/map_extension.h"
 #include <future>
@@ -255,6 +256,43 @@ struct Artwork {
         return lighting;
     }
 };
+inline std::shared_ptr<Pack::Mask> MakePackMask(const std::vector<Color>& native,
+        const std::shared_ptr<const Outline>& outline,const Artwork& recipe,
+        const DungeonParchment::Paper* original_paper) {
+    auto result=std::make_shared<Pack::Mask>();
+    constexpr auto w=Pack::Mask::Width,h=Pack::Mask::Height,pad=Pack::Mask::Padding;
+    result->rgba.resize(w*h*4);
+    auto masked=native;
+    const auto boundary=outline?Boundary(*outline):std::vector<MapFrame::Point>{};
+    OutlineRow row;
+    for(unsigned y=0;y<MapHeight;++y) {
+        if(outline)row.Prepare(boundary,outline->feather,y+.5f);
+        for(unsigned x=0;x<MapWidth;++x) {
+            const float alpha=outline?row.At(x+.5f):1.f;
+            result->rgba[((y+pad)*w+x+pad)*4]=std::lround(alpha*255);
+            masked[y*MapWidth+x][3]*=alpha;
+        }
+    }
+    if(recipe.shadow_enabled) {
+        EdgeShadow shadow;shadow.Build(masked,recipe.crop,recipe.shadow_width);
+        for(unsigned i=0;i<shadow.pixels.size();++i)
+            result->rgba[i*4+1]=std::lround(shadow.pixels[i]*255);
+    }
+    if(original_paper) {
+        constexpr auto width=DungeonParchment::Width,height=DungeonParchment::Height;
+        result->paper_bounds={recipe.bounds.left,recipe.bounds.top,recipe.bounds.right,recipe.bounds.bottom};
+        result->native_paper.resize(width*height*4);
+        const PreparedPaper prepared(*original_paper,recipe.pieces,recipe.bounds);
+        ComposeRows([&](unsigned first,unsigned last) {
+            for(unsigned y=first;y<last;++y)for(unsigned x=0;x<width;++x) {
+                const auto color=prepared.At(*original_paper,x,y,recipe.blend/PauseMenu::Scale);
+                for(unsigned c=0;c<4;++c)result->native_paper[(y*width+x)*4+c]=
+                    std::clamp(std::lround(color[c]),0l,255l);
+            }
+        });
+    }
+    return result;
+}
 struct WarmArtwork {
     std::vector<float> key;
     std::shared_ptr<const PaperImage> paper;
@@ -262,7 +300,7 @@ struct WarmArtwork {
     std::shared_ptr<const std::vector<U32>> source;
     LightingCache lighting;
 };
-using WarmPair=std::array<WarmArtwork,2>;
+struct WarmPair : std::array<WarmArtwork,2> {};
 inline Common::AtomicSharedPtr<const WarmPair> warm_artwork;
 inline std::shared_ptr<const WarmPair> FindWarm(const std::vector<float>& key,
         const std::vector<U32>& source,const std::shared_ptr<const PaperImage>& paper,
@@ -294,6 +332,7 @@ inline Artwork WarmRecipe(const PauseMenu::Layout& layout,bool reflected) {
 }
 class Warmer {
     std::future<std::shared_ptr<const WarmPair>> job;
+    std::future<std::shared_ptr<const Pack::Mask>> mask_job;
 public:
     // Called by the frontend with immutable game assets, never guest memory.
     // Polling cannot wait for unfinished work; live draws keep their validated
@@ -313,7 +352,26 @@ public:
             auto completed=job.get();
             if(matches(completed))warm_artwork.store(std::move(completed));
         }
-        if(matches(warm_artwork.load()))return;
+        const auto ready=warm_artwork.load();
+        if(matches(ready)) {
+            // Pack changes never invalidate or postpone the prewarmed stock map.
+            if(!Pack::active)return;
+            const bool original_paper=!Pack::custom_paper.load();
+            const auto current=[&](const std::shared_ptr<const Pack::Mask>& mask) {
+                return mask && mask->recipe.lock()==ready && mask->native_paper.empty()==!original_paper;
+            };
+            if(mask_job.valid()) {
+                if(mask_job.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+                auto mask=mask_job.get();
+                if(current(mask))Pack::mask.store(std::move(mask));
+            }
+            if(!current(Pack::mask.load()))mask_job=std::async(std::launch::async,[=] {
+                auto mask=MakePackMask(source->map,outline,normal,original_paper?&source->paper:nullptr);
+                mask->recipe=ready;
+                return std::shared_ptr<const Pack::Mask>(std::move(mask));
+            });
+            return;
+        }
         job=std::async(std::launch::async,[source,outline,normal,mirror] {
             auto result=std::make_shared<WarmPair>();
             for(unsigned i=0;i<2;++i) {
@@ -342,6 +400,9 @@ struct Hook {
     bool immediate=false,dirty=false,replaced=false;
     const char* diagnostic=nullptr;
     unsigned diagnostic_reports=0,warm_hits=0;
+    std::shared_ptr<const WarmPair> pack_warm;
+    std::optional<Pack::Draw> pack_pose;
+    bool pack_source_matches=false;
     bool Drawing() const {return image.Drawing() || contents.Drawing();}
     bool Pending() const {return immediate;}
     template<class M,class Decode> bool Prepare(M& m,U32 model,Decode decode) {
@@ -433,6 +494,38 @@ struct Hook {
             lighting.rebuilds=rebuilds;
             cached_key=key;cached_outline=outline;
         }
+        pack_pose.reset();
+        if(Pack::active) {
+            const auto ready=warm_artwork.load();
+            if(ready!=pack_warm || rebuild) {
+                pack_warm=ready;
+                pack_source_matches=ready && (*ready)[0].source && *(*ready)[0].source==compressed;
+            }
+            const auto mask=Pack::mask.load();
+            if(pack_source_matches && ready && mask && mask->recipe.lock()==ready && (*ready)[0].outline==outline &&
+               (*ready)[0].paper==new_paper) {
+                Pack::Draw d;
+                const auto rect=[](Rect r)->Pack::Vec{return {r.left,r.top,r.right,r.bottom};};
+                d.bounds=rect(bounds);d.map=rect(map);
+                d.crop={float(reflected?crop.right:crop.left),float(crop.top),
+                        float(reflected?crop.left:crop.right),float(crop.bottom)};
+                for(unsigned i=0;i<artwork.pieces.size();++i)d.papers[i]=rect(artwork.pieces[i]);
+                for(unsigned c=0;c<3;++c) {
+                    d.map_color[c]=map_base[c]*paper_tint[c];
+                    d.paper_color[c]=artwork.brightness*paper_tint[c];
+                    d.fade_color[c]=artwork.top_fade.color[c];
+                }
+                d.map_color[3]=artwork.shadow_enabled?artwork.shadow_opacity:0;
+                d.paper_color[3]=artwork.blend/PauseMenu::Scale;
+                const auto& f=artwork.top_fade;
+                d.fade={(artwork.fade_top+f.y/PauseMenu::Scale),f.height/PauseMenu::Scale,
+                        f.enabled?f.opacity:0.f,f.softness};
+                d.mask=mask;
+                d.fade_color[3]=d.mask->native_paper.empty()?0.f:1.f;
+                d.paper_bounds=d.mask->paper_bounds;
+                pack_pose=std::move(d);
+            }
+        } else pack_warm.reset();
         if(rebuild || paper_tint!=lighting.tint) {composed=lighting.Apply(paper_tint);dirty=true;}
         prepared.positions={bounds.left+motion,bounds.top,z,bounds.right+motion,bounds.top,z,
             bounds.left+motion,bounds.bottom,z,bounds.right+motion,bounds.bottom,z};
@@ -455,6 +548,12 @@ struct Hook {
         if(image.Pending()) {
             const bool drew=image.Drawing();image.Resume(m,r);
             if(image.Drawing()) {
+                if(pack_pose) {
+                    pack_pose->address=image.texture-0x14000000+0x20000000;
+                    pack_pose->frame=Interpolation::guest_frames.load();
+                    pack_pose->epoch=Interpolation::generation.load();
+                    Pack::draw.store(std::make_shared<const Pack::Draw>(*pack_pose));
+                }
                 for(U32 at=0xc;at<=0x38;at+=4)m.Write(image.model+at,m.Read(native_model+at).value_or(0));
                 for(U32 at=0xf0;at<=0xfc;at+=4)m.Write(image.model+at,m.Read(native_model+at).value_or(0));
             }

@@ -120,6 +120,9 @@ RasterizerVulkan::RasterizerVulkan(Memory::MemorySystem& memory, Pica::PicaCore&
       pipeline_cache{instance, scheduler, renderpass_cache, update_queue},
       runtime{instance, scheduler, renderpass_cache, update_queue, image_count},
       res_cache{memory, custom_tex_manager, runtime, regs, renderer},
+#ifdef ENABLE_OOT3D_PRESENTATION
+      world_map_pack{custom_tex_manager},
+#endif
       stream_buffer{instance, scheduler, BUFFER_USAGE, STREAM_BUFFER_SIZE},
       uniform_buffer{instance, scheduler, vk::BufferUsageFlagBits::eUniformBuffer,
                      UNIFORM_BUFFER_SIZE},
@@ -218,7 +221,7 @@ RasterizerVulkan::~RasterizerVulkan() {
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION
     // Cached font images may still be referenced by queued command buffers.
-    if (!hd_fonts.Empty() || oot_name_renderer || !oot_pause_images.empty()) scheduler.Finish();
+    if (!world_map_pack.Empty() || !hd_fonts.Empty() || oot_name_renderer || !oot_pause_images.empty()) scheduler.Finish();
     oot_name_renderer.reset();
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
@@ -267,6 +270,9 @@ void RasterizerVulkan::TickFrame() {
 #endif
     scheduler.WaitWorker();
     res_cache.TickFrame();
+#ifdef ENABLE_OOT3D_PRESENTATION
+    world_map_pack.Tick(runtime,Settings::values.custom_textures.GetValue());
+#endif
 }
 
 void RasterizerVulkan::LoadDefaultDiskResources(
@@ -1536,6 +1542,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     fragment_config.hud_colors.Assign(hud_colors);
 #ifdef ENABLE_OOT3D_PRESENTATION
     fragment_config.boss_text.Assign(oot_boss_text);
+    fragment_config.world_map_pack.Assign(oot_world_map_pack);
 #endif
     fragment_config.torch_fog.Assign(torch_fog);
     pipeline_cache.UseFragmentShader(regs, fragment_config
@@ -1545,6 +1552,14 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
         , false
 #endif
         , pickup_fog);
+#ifdef ENABLE_OOT3D_PRESENTATION
+    // A cold pack shader can compile while the ordinary map is on screen.
+    if(oot_world_map_pack && !pipeline_cache.PreparePipelineAsync(pipeline_info)) {
+        SyncTextureUnits(framebuffer,false);
+        fragment_config.world_map_pack.Assign(false);
+        pipeline_cache.UseFragmentShader(regs,fragment_config,false,pickup_fog);
+    }
+#endif
 
     // Sync the LUTs within the texture buffer
     SyncAndUploadLUTs();
@@ -4299,7 +4314,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     return succeeded;
 }
 
-void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
+void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_unused]] bool allow_map_pack) {
     using TextureType = Pica::TexturingRegs::TextureConfig::TextureType;
 #ifdef ENABLE_OOT3D_PRESENTATION
     oot_number_backdrop.reset();
@@ -4331,6 +4346,32 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
                                                                   : DescriptorHeapType::Texture);
 #ifdef ENABLE_OOT3D_PRESENTATION
     oot_native_texture_set=texture_set;
+    oot_world_map_pack=false;
+    const auto& world_texture=pica_textures[0];
+    if(allow_map_pack && OOT3D::WorldMap::Pack::active && world_texture.enabled && !pica_textures[1].enabled &&
+       !pica_textures[2].enabled && world_texture.config.width==1024 && world_texture.config.height==512 &&
+       unsigned(world_texture.format)==0 && world_texture.config.type==TextureType::Texture2D) {
+        const auto draw=OOT3D::WorldMap::Pack::draw.load();
+        const auto frame=OOT3D::Interpolation::guest_frames.load();
+        if(draw && draw->address==world_texture.config.GetPhysicalAddress() &&
+           draw->epoch==OOT3D::Interpolation::generation && frame>=draw->frame && frame-draw->frame<=2 &&
+           world_map_pack.Ready(*draw)) {
+            auto config=world_texture.config;
+            using Filter=Pica::TexturingRegs::TextureConfig::TextureFilter;
+            config.mag_filter.Assign(Filter::Linear);config.min_filter.Assign(Filter::Linear);
+            auto sampler=res_cache.GetSampler(config,true).Handle();
+            for(unsigned i=0;i<3;++i)update_queue.AddImageSampler(texture_set,i,0,world_map_pack.View(draw->dungeon?2:i),sampler);
+            const auto set=[&](unsigned i,const OOT3D::WorldMap::Pack::Vec& v) {
+                fs_data.map_pack[i]={v[0],v[1],v[2],v[3]};
+            };
+            set(0,draw->bounds);set(1,draw->map);set(2,draw->crop);set(3,draw->map_color);
+            set(4,draw->paper_color);set(5,draw->fade);set(6,draw->fade_color);
+            for(unsigned i=0;i<draw->papers.size();++i)set(7+i,draw->papers[i]);
+            set(13,draw->paper_bounds);
+            fs_data_dirty=true;oot_world_map_pack=true;
+            return;
+        }
+    }
 #endif
 
     for (u32 texture_index = 0; texture_index < pica_textures.size(); ++texture_index) {

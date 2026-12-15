@@ -106,6 +106,9 @@ target_link_libraries(oot3d_sun_depth_gpu_check PRIVATE oot3d_overlay video_core
 target_compile_definitions(oot3d_sun_depth_gpu_check PRIVATE QT_NO_KEYWORDS)
 
 if (ENABLE_VULKAN)
+    add_executable(oot3d_world_map_pack_check EXCLUDE_FROM_ALL ../../tools/oot3d/world-map-pack-check.cpp world_map_assets.cpp)
+    target_link_libraries(oot3d_world_map_pack_check PRIVATE oot3d_overlay video_core citra_core tsl::robin_map Qt6::Core ${PLATFORM_LIBRARIES})
+    target_compile_definitions(oot3d_world_map_pack_check PRIVATE QT_NO_KEYWORDS)
     add_executable(oot3d_bloom_gpu_check EXCLUDE_FROM_ALL ../../tools/oot3d/bloom-gpu-check.cpp)
     target_link_libraries(oot3d_bloom_gpu_check PRIVATE oot3d_overlay video_core tsl::robin_map Qt6::Core ${PLATFORM_LIBRARIES})
     target_compile_definitions(oot3d_bloom_gpu_check PRIVATE QT_NO_KEYWORDS)

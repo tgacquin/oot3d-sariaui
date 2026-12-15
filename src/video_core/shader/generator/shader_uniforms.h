@@ -69,11 +69,12 @@ struct FSUniformData {
     alignas(16) Common::Vec4f heart_contour_softness{};
     alignas(16) Common::Vec4f heart_pigment{};
     alignas(16) Common::Vec4f rupee_digit_outline{};
+    alignas(16) Common::Vec4f map_pack[14]{};
 #endif
 };
 
 #ifdef ENABLE_OOT3D_PRESENTATION
-static_assert(sizeof(FSUniformData) == 0x5f0,
+static_assert(sizeof(FSUniformData) == 0x6d0,
 #else
 static_assert(sizeof(FSUniformData) == 0x540,
 #endif

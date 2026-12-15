@@ -381,6 +381,7 @@ union UserConfig {
     BitField<1, 1, u32> hud_colors;
     BitField<2, 1, u32> torch_fog;
     BitField<3, 1, u32> boss_text;
+    BitField<4, 1, u32> world_map_pack;
 
     // Whether a FSConfig + UserConfig combination can be
     // cached to disk. Right now, this is true if the

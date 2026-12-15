@@ -2,6 +2,8 @@
 #pragma once
 #include "oot3d/pause_shadow.h"
 #include "oot3d/map_frame_asset.h"
+#include "oot3d/world_map_pack.h"
+#include "oot3d/interpolation_state.h"
 #include <chrono>
 
 namespace OOT3D::DungeonParchment {
@@ -213,6 +215,7 @@ struct Measure {
     ~Measure(){total+=Milliseconds(start);}
 };
 
+namespace Pack = WorldMap::Pack;
 struct Hook : GuestUI::Hook<Geometry,Width,Height> {
     Timings timings;
     bool ready=false,dirty=false;
@@ -220,12 +223,14 @@ struct Hook : GuestUI::Hook<Geometry,Width,Height> {
     std::vector<U32> compressed,readback;
     std::array<float,8> cached_uv{};
     std::array<float,17> cached_key{};
+    bool native_pack_crop=false;
+    std::optional<Pack::Draw> pack_pose;
     Paper paper;
     Rect bounds{};
     std::shared_ptr<Pixels> composed;
     Geometry prepared{};
     template<class M,class Decode> void Observe(M& m,U32 owner,Decode decode) {
-        ready=false;
+        ready=false;pack_pose.reset();
         const auto layout=PauseMenu::GetLayout();
         if(!Enabled(layout) || !PauseMenu::DungeonPage(m) || m.Read(0x506cb0+0xc)!=owner)return;
         const U32 mesh=m.Read(owner+4).value_or(0),desc=m.Read(mesh).value_or(0);
@@ -267,6 +272,7 @@ struct Hook : GuestUI::Hook<Geometry,Width,Height> {
             const int left=std::lround(u0*512),right=std::lround(u1*512),top=std::lround((1-v1)*256),bottom=std::lround((1-v0)*256);
             if(left<0 || right>512 || top<0 || bottom>256 || right-left<16 || bottom-top<16)return;
             const bool native_crop=left==256 && right==464 && top==0 && bottom==176;
+            native_pack_crop=native_crop && cached && *cached->atlas==readback;
             if(cached && cached->key==key && native_crop && *cached->atlas==readback) {
                 composed=cached->pixels;
                 if(texture_changed)paper={};
@@ -289,6 +295,17 @@ struct Hook : GuestUI::Hook<Geometry,Width,Height> {
             bounds=recipe.Bounds();
             cached_key=key;dirty=true;
         }
+        if(native_pack_crop && Pack::custom_paper.load()) {
+            auto& draw=pack_pose.emplace();
+            draw.dungeon=true;
+            draw.bounds={bounds.left,bounds.top,bounds.right,bounds.bottom};
+            draw.paper_color={1,1,1,recipe.key[16]/PauseMenu::Scale};
+            draw.fade_color[3]=-1; // Sample only the dungeon parchment.
+            for(unsigned i=0;i<recipe.count;++i) {
+                const auto& b=recipe.boxes[i];
+                draw.papers[i]={b.left,b.top,b.right,b.bottom};
+            }
+        }
         prepared.positions={bounds.left+motion,bounds.top,p[2],bounds.right+motion,bounds.top,p[2],
             bounds.left+motion,bounds.bottom,p[2],bounds.right+motion,bounds.bottom,p[2]};
         prepared.uvs={0,0,1,0,0,1,1,1};prepared.colors=color;prepared.count=1;
@@ -300,6 +317,12 @@ struct Hook : GuestUI::Hook<Geometry,Width,Height> {
         GuestUI::Hook<Geometry,Width,Height>::Resume(m,r);
         if(uploading){++timings.uploads;timings.upload_ms+=Milliseconds(upload_start);}
         if(Drawing()) {
+            if(pack_pose) {
+                pack_pose->address=texture-0x14000000+0x20000000;
+                pack_pose->frame=Interpolation::guest_frames.load();
+                pack_pose->epoch=Interpolation::generation.load();
+                Pack::draw.store(std::make_shared<const Pack::Draw>(*pack_pose));
+            }
             // Generated paper shares the native atlas transform/material fade.
             // Only the sampler differs from the borrowed stone/label layers.
             for(U32 at=0xc;at<=0x38;at+=4)m.Write(model+at,m.Read(source+at).value_or(0));

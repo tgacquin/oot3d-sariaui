@@ -50,6 +50,7 @@ void Load(Core::System& system) {
     }
     paper_image.store(std::shared_ptr<const PaperImage>{});
     source_image.store(std::shared_ptr<const MapFrame::SourcePixels>{});
+    Pack::sheets.store({});Pack::draw.store({});Pack::mask.store({});
     LoadOutline();
     auto& loader=system.GetAppLoader();u64 program=0;
     if(loader.ReadProgramId(program)!=Loader::ResultStatus::Success || !OOT3D::Region::Supported(program))return;
@@ -68,6 +69,15 @@ void Load(Core::System& system) {
     if(!paper || atlas.size()!=131144 || MapFrame::LE32(atlas,0)!=0x62787463 ||
        MapFrame::LE32(atlas,20)!=72 || MapFrame::LE32(atlas,44)!=(512|(256u<<16)) ||
        MapFrame::LE32(atlas,48)!=0x675b)return;
+    auto sheets=std::make_shared<Pack::Sheets>();
+    VideoCore::SurfaceParams params;
+    params.width=params.stride=512;params.height=256;params.is_tiled=true;
+    params.pixel_format=VideoCore::PixelFormat::ETC1A4;
+    for(unsigned i=0;i<2;++i) {
+        auto& sheet=sheets->sheet[i];
+        sheet.hashes=VideoCore::CustomTexManager::AtlasHashes(params,std::span{i?dungeon:atlas}.subspan(72),sheet.rgba);
+    }
+    Pack::sheets.store(std::move(sheets));
     auto source=std::make_shared<WarmSource>();source->paper_image=paper;
     auto dungeon_atlas=std::make_shared<std::vector<U32>>(131072/4);
     for(unsigned i=0;i<dungeon_atlas->size();++i)(*dungeon_atlas)[i]=MapFrame::LE32(dungeon,72+4*i);

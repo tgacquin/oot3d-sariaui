@@ -95,12 +95,40 @@ int main(int argc,char** argv) {
         do {
             warmer.Poll(source,requested,cut);
             unsigned index=0;
-            if(W::FindWarm(W::WarmRecipe(requested,false).key,*source->compressed,paper,cut,index))return;
+            if(const auto ready=W::FindWarm(W::WarmRecipe(requested,false).key,*source->compressed,paper,cut,index)) {
+                const auto mask=W::Pack::mask.load();
+                if(!W::Pack::active || (mask && mask->recipe.lock()==ready))return;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }while(std::chrono::steady_clock::now()<deadline);
         assert(false);
     };
-    wait_warm(layout);
+    // Measure only the guest draw path. Pack decode, mask construction and
+    // native parchment preparation have already run before the timed region.
+    for(bool packed:{false,true}) {
+        W::Pack::active=packed;
+        W::warm_artwork.store({});wait_warm(layout);
+        std::vector<double> first,reopen;
+        for(unsigned trial=0;trial<7;++trial) {
+            W::Hook measured;
+            for(auto* times:{&first,&reopen}) {
+                const auto start=std::chrono::steady_clock::now();
+                assert(measured.Prepare(m,model,decode));
+                times->push_back(std::chrono::duration<double,std::milli>(
+                    std::chrono::steady_clock::now()-start).count());
+                assert(bool(measured.pack_pose)==packed && measured.warm_hits==1);
+            }
+            if(packed) {
+                const auto& mask=*measured.pack_pose->mask;
+                assert(mask.native_paper.size()==P::Width*P::Height*4);
+                assert(mask.rgba[4*(48*mask.Width+48)]==255 && mask.rgba[0]==0);
+            }
+        }
+        std::sort(first.begin(),first.end());std::sort(reopen.begin(),reopen.end());
+        std::cout<<(packed?"Pack":"Stock")<<" median first / repeat Prepare: "<<first[3]
+                 <<" / "<<reopen[3]<<" ms\n";
+    }
+    W::Pack::active=false;W::warm_artwork.store({});wait_warm(layout);
     W::Hook warm;const auto start=std::chrono::steady_clock::now();
     assert(warm.Prepare(m,model,decode) && warm.warm_hits==1 && *warm.composed==*hook.composed);
     std::cout<<"Warm first Prepare (synthetic guest memory): "

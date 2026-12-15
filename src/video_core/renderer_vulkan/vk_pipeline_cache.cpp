@@ -363,6 +363,12 @@ void PipelineCache::SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_l
     }
 }
 
+bool PipelineCache::PreparePipelineAsync(PipelineInfo info) {
+    for (u32 i = 0; i < MAX_SHADER_STAGES; ++i)info.state.shader_ids[i]=shader_hashes[i];
+    auto* pipeline=curr_disk_cache->GetPipeline(info);
+    return pipeline->IsDone() || pipeline->TryBuild(false);
+}
+
 bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
     MICROPROFILE_SCOPE(Vulkan_Bind);
 
