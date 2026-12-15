@@ -26,7 +26,7 @@ struct Env : Dynarmic::A32::UserCallbacks {
     std::map<unsigned,std::array<float,2>> save_offsets;
     std::map<unsigned,float> card_offsets;
     unsigned waits=0;
-    bool capture_equip=false;
+    bool capture_equip=false,capture_map=false;
     std::int64_t now=0;
     struct Pulse {float alpha=0;int x=0,y=0,width=0,height=0;};
     std::map<U32,Pulse> pulses;
@@ -37,10 +37,11 @@ struct Env : Dynarmic::A32::UserCallbacks {
     void Write(U32 a,U32 v) {Put(a,v);}
     std::optional<U32> MemoryReadCode(U32 a) override {
         if(a==stop)return 0xef000000;
+        if(capture_map && (a==0x2fcc88 || a==0x2f8d40))return 0xe12fff1e; // HUD layout helpers.
         if(capture_equip && (a==0x2f8ce0 || a==0x2eb304 || a==0x2f8d40 || a==0x2eb3d8))
             return 0xef000006;
         if(capture_save && (a==0x2f9484 || a==0x2f9430 || a==0x313ce0 || a==0x2f57f0 ||
-           a==0x2e9768 || a==0x2f6944 || a==0x3525d4 || a==0x2fd84c || a==0x2e9920 || a==0x2f87ec))
+           a==0x2e9768 || a==0x2f6944 || a==0x3525d4 || a==0x2ddfd0 || a==0x2e9920 || a==0x2f87ec))
             return 0xef000005;
         if(file_geometry_fixture && a==0x2eee84)return 0xef000004;
         if(a==0x37547c)return 0xef000002; // Observe the native menu sound call.
@@ -126,6 +127,96 @@ int main(int argc,char** argv) {
     std::ifstream in(argv[1],std::ios::binary);assert(in);
     in.read(reinterpret_cast<char*>(e.bytes.data()+0x100000),e.bytes.size()-0x100000);
     assert(CodeMatches(e) && PauseDescription::CodeMatches(e));
+    {
+        Hook hook;
+        std::array<U32,16> regs{};
+        std::array<U32,64> fp{};
+        U32 flags=0;
+        constexpr U32 play=0x615000;
+        e.Write(PauseMenu::UI+0xc,play);
+        regs[0]=play;
+        Interpolation::guest_frames=100;
+        Interpolation::BeginPauseHold(100);
+        regs[15]=0x452428;
+        hook.Handle(e,regs,fp,flags,40);
+        assert(regs[15]==0x452428);
+        flags=1u<<30;regs[15]=0x42e12c;
+        hook.Handle(e,regs,fp,flags,41);assert(regs[15]==0x42e12c);
+        Interpolation::guest_frames=104;
+        hook.Handle(e,regs,fp,flags,41);assert(regs[15]==0x42e164);
+        flags=0;regs[15]=0x42e12c;
+        hook.Handle(e,regs,fp,flags,41);assert(regs[15]==0x42e12c);
+        regs[15]=0x452428;
+        regs[0]=play+4;
+        hook.Handle(e,regs,fp,flags,40);
+        assert(regs[15]==0x452428);
+        regs[0]=play;
+        Interpolation::guest_frames=103;
+        hook.Handle(e,regs,fp,flags,40);
+        assert(regs[15]==0x452428);
+        hook.paused_play=play;hook.paused_scene_id=85;hook.resume_update_pending=true;
+        e.Write(play+0x104,85);
+        e.Write(play+0x100,3);e.Write(SaveMenu::Owner+0x28,2);
+        regs[5]=Renderer;hook.Handle(e,regs,fp,flags,0);
+        assert(Interpolation::native_pause_active && Interpolation::menu_page==Interpolation::MenuPage::Save);
+        regs[0]=play;hook.Handle(e,regs,fp,flags,40);
+        assert(regs[15]==0x452428 && hook.resume_update_pending);
+        e.Write(SaveMenu::Owner+0x28,0);
+        hook.Handle(e,regs,fp,flags,40);
+        assert(regs[15]==0x45242c && !hook.resume_update_pending);
+        regs[15]=0x452428;hook.Handle(e,regs,fp,flags,40);assert(regs[15]==0x452428);
+        // The alternate play loop must also draw from rest on its first update.
+        hook.resume_update_pending=true;hook.resume_hold_started=false;
+        regs[15]=0x449964;hook.Handle(e,regs,fp,flags,42);
+        assert(regs[15]==0x449968 && !hook.resume_update_pending);
+        regs[15]=0x452428;
+        hook.resume_update_pending=true;e.Write(play+0x104,86);
+        hook.Handle(e,regs,fp,flags,40);assert(regs[15]==0x452428);
+        // Feed the hook's actual vblank budget to the presentation clock.
+        // Retained worlds each occupy one slot, live draws each supply two.
+        Interpolation::ResetPauseHold();
+        hook={};
+        e.Write(play+0x104,85);
+        const auto world=std::make_shared<const unsigned>(1);
+        const auto next=std::make_shared<const unsigned>(2);
+        Interpolation::guest_frames=200;
+        Interpolation::PresentPauseScene(200,false,{false,world,false,199,false,true});
+        Interpolation::BeginPauseHold(200);
+        Interpolation::PresentPauseScene(201,false,{false,next,false,200,false,true});
+        e.Write(SaveMenu::Owner+0x28,2);
+        regs[5]=Renderer;hook.Handle(e,regs,fp,flags,0);
+        e.Write(SaveMenu::Owner+0x28,0);
+        Interpolation::PresentationClock clock;
+        unsigned vblanks=0;
+        const auto ticks=[&](unsigned frame,bool retained) {
+            Interpolation::guest_frames=frame;
+            regs[0]=0;regs[1]=0;regs[4]=Renderer;regs[5]=Renderer;
+            hook.Handle(e,regs,fp,flags,0);
+            hook.Handle(e,regs,fp,flags,1);
+            assert(regs[0]==regs[1]);
+            const bool single=Interpolation::single_tick_resume_draw.load()==frame;
+            assert(single==retained);
+            const auto plan=clock.Next(frame+1,0,true,vblanks*1000/60,30,single);
+            assert(plan==(retained?Interpolation::Presentation::Native:Interpolation::Presentation::Pair));
+            assert(regs[0]==(retained?1u:2u));
+            vblanks+=regs[0];
+        };
+        for(unsigned frame=220;frame<=221;++frame) {
+            ticks(frame,true);
+            regs[0]=play;regs[15]=Sites[40].pc+4;hook.Handle(e,regs,fp,flags,40);
+            assert(regs[15]==Sites[40].pc+8);
+            const auto held=Interpolation::MenuBackdrop(frame,Interpolation::MenuPage::None);
+            assert(held==(frame==220?world:next));
+            assert(!Interpolation::PresentPauseScene(frame+1,false,{false,held,true,frame}));
+        }
+        ticks(222,false);
+        regs[0]=play;regs[15]=Sites[40].pc+4;hook.Handle(e,regs,fp,flags,40);
+        assert(regs[15]==Sites[40].pc+4 && !hook.resume_update_pending);
+        for(unsigned frame=223;frame<=225;++frame)ticks(frame,false);
+        e.Write(PauseMenu::UI+0xc,0);
+        Interpolation::guest_frames=0;
+        Interpolation::ResetPauseHold();
+    }
     for(const auto& site:Sites) {
         const auto old=*e.Read(site.pc+4);e.Write(site.pc+4,0);assert(!CodeMatches(e));e.Write(site.pc+4,old);
     }
@@ -136,6 +227,26 @@ int main(int argc,char** argv) {
     Dynarmic::A32::UserConfig config;config.callbacks=&e;
     Dynarmic::A32::Jit cpu{config};e.cpu=&cpu;cpu.SetCpsr(0x10);
     auto& r=cpu.Regs();auto& f=cpu.ExtRegs();
+    // Run the Map controller's actual four-step HUD exit. All offsets must
+    // reach their native values before it starts Map in the first update.
+    {
+        constexpr U32 hud=0x50af34;
+        std::map<unsigned,std::array<float,2>> expected;
+        e.capture_map=e.capture_save=true;
+        for(bool patched:{false,true}) {
+            const auto sequence=PauseMenu::map_open_sequence.load();
+            e.patched=patched;e.Write(hud+0x34,20);e.Write(hud+0x5c,0);
+            e.save_offsets.clear();r[5]=hud;r[13]=0xd00000;
+            const unsigned updates=patched?1:4;
+            for(unsigned tick=1;tick<=updates;++tick)
+                e.Run(0x42f078,tick==updates?0x42f088:0x42f270);
+            assert(e.Read(hud+0x5c)==4 && !e.save_offsets.empty());
+            assert(PauseMenu::map_open_sequence.load()==sequence+unsigned(patched));
+            if(patched)assert(e.save_offsets==expected);
+            else expected=e.save_offsets;
+        }
+        e.capture_map=e.capture_save=false;e.save_offsets.clear();
+    }
     // Execute the complete original landing-effect state, stubbing only its
     // graphics helpers. Compare real 30 Hz samples against 60 Hz interpolation,
     // including both swapped copies and the actual native cleanup branch.
@@ -587,6 +698,9 @@ int main(int argc,char** argv) {
             else assert(r[3]==0);
             continue;
         }
+        if(i==44) {
+            r=regs;e.Run(Sites[i].pc,0x43ac70);assert(r[0]==regs[0]);continue;
+        }
         regs[15]=Sites[i].pc;const U32 flags=0x90000010;
         r=regs;f=ext;cpu.SetCpsr(flags);e.patched=false;
         e.Run(Sites[i].pc,Sites[i].pc+4);const auto native_r=r;const auto native_f=f;const auto native_c=cpu.Cpsr();
@@ -650,7 +764,11 @@ int main(int argc,char** argv) {
         last_alpha=motion.buttons;last_y=motion.rise;
     }
     assert(last_alpha==1 && last_y==0);
-    e.Write(SaveMenu::Owner+0x24,2);e.Write(SaveMenu::Owner+0x2c,0);
+    e.menu_sounds.clear();
+    r[4]=SaveMenu::Owner;r[13]=0x9f0000;
+    e.Run(0x439744,0x43ac70); // Native accepted B/Start, before any exit draw.
+    assert(e.Read(SaveMenu::Owner+0x24)==2 && e.menu_sounds==std::vector<U32>{0x01000486});
+    e.Write(SaveMenu::Owner+0x2c,0);
     last_alpha=1;last_y=0;
     for(unsigned n=0;n<=8;++n) {
         r[0]=0x800000;r[13]=0x9f0000;r[14]=0xf00000;
@@ -664,6 +782,7 @@ int main(int argc,char** argv) {
         }
     }
     assert(e.prompt_frees==1 && e.Read(SaveMenu::Owner+0x28)==0);
+    assert(e.menu_sounds==std::vector<U32>{0x01000486}); // Silent native close after all eight steps.
     // A menu restored partway through its entrance still gets its prompt.
     e.Write(SaveMenu::Owner+0x28,2);e.Write(SaveMenu::Owner+0x24,0);
     e.Write(SaveMenu::Owner+0x2c,3);e.Write(SaveMenu::Owner+0x1c,0);
@@ -686,9 +805,16 @@ int main(int argc,char** argv) {
         e.Write(SaveMenu::Owner+0x28,2);e.Write(SaveMenu::Owner+0x24,11);
         e.Write(SaveMenu::Owner+0x34,selected);e.Write(SaveMenu::Owner+0x2c,0);
         r={};r[0]=pressed;r[4]=SaveMenu::Owner;r[5]=0;r[13]=0xbf0000;
+        e.menu_sounds.clear();
         e.Run(0x43a65c,0x43ac70);
         const unsigned expected=(pressed&2)?14:(pressed&1)?(selected?14:16):11;
         assert(e.Read(SaveMenu::Owner+0x24)==expected);
+        if(expected==14) {
+            assert(e.menu_sounds==std::vector<U32>{0x01000486});
+            r[5]=SaveMenu::Owner;e.capture_save=true;
+            e.Run(0x43ac40,0x43ac4c);e.capture_save=false;
+            assert(e.menu_sounds.size()==1);
+        } else if(expected==11)assert(e.menu_sounds.empty());
     }
     for(unsigned state:{1u,8u,9u,10u,12u,13u,14u}) {
         e.Write(SaveMenu::Owner+0x24,state);e.Write(SaveMenu::Owner+0x28,2);

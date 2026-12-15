@@ -532,7 +532,14 @@ public:
             *found={std::move(next),{},false};return;
         }
         const auto elapsed=next.time-previous.time;
-        Pair pair;pair.ready=elapsed>=20000 && elapsed<=50000 && next.frame==previous.frame+1;
+        // Retained pause worlds run at one vblank. The first live pose can
+        // arrive one vblank after the frozen pose used in the last world.
+        bool cadence=elapsed>=20000 && elapsed<=50000;
+        if(elapsed>=12000 && elapsed<20000) {
+            const auto retained=single_tick_resume_draw.load();
+            cadence=retained==previous.frame || retained==next.frame;
+        }
+        Pair pair;pair.ready=cadence && next.frame==previous.frame+1;
         if(FishingPlant(next) && (!next.instance || !next.instance_owner))pair.ready=false;
         if(!pair.ready)++bad_cadence;
         if(pair.ready && (HierarchyModel(previous.model) || HierarchyModel(next.model))) {

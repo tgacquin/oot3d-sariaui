@@ -218,7 +218,7 @@ RasterizerVulkan::~RasterizerVulkan() {
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION
     // Cached font images may still be referenced by queued command buffers.
-    if (!hd_fonts.Empty() || oot_name_renderer) scheduler.Finish();
+    if (!hd_fonts.Empty() || oot_name_renderer || !oot_pause_images.empty()) scheduler.Finish();
     oot_name_renderer.reset();
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
@@ -1820,6 +1820,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 LOG_INFO(Render_Vulkan, "OoT bloom capture id={} draw_frame={} sky_target={:08x} world_target={:08x} boundary={} configured_intensity={} fxaa={}",
                          id, oot_scene_effects_frame, oot_sky_target, oot_scene_effects_target, oot_scene_effects_applied, bloom_intensity, fxaa);
             oot_scene_effects_frame = frame;
+            oot_pause_samples = {};
             oot_scene_effects_target = 0;
             oot_scene_effects_applied = false;
             oot_sky_target = 0;
@@ -1963,6 +1964,13 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 }
             }
         }
+    }
+    if (effects_boundary) {
+        const auto rect=fb_helper.DrawRect();
+        const auto size=res_cache.GetSurface(framebuffer->color_id).RealExtent();
+        effects_region={{s32(rect.left),s32(rect.bottom)},{rect.GetWidth(),rect.GetHeight()}};
+        PauseBackdrop(0,framebuffer->Images()[0],{size.width,size.height},effects_region,backdrop_page,
+                      framebuffer->Format(SurfaceType::Color)==VideoCore::PixelFormat::RGBA8);
     }
 #endif
 
@@ -2672,6 +2680,11 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 if (effects_replay) oot_scene_effects->Composite(renderpass_cache.GetRenderpass(
                     VideoCore::PixelFormat::RGBA8,VideoCore::PixelFormat::D24S8,false),effects_region,replay_options);
                 if(name_draw.count)oot_name_renderer->Render(name_draw,stream_buffer.Handle(),slot.names.viewport,slot.names.scissor);
+                if(effects_boundary) {
+                    layer.End(false);
+                    PauseBackdrop(slot_index+1,layer.Image(),{width,height},effects_region,backdrop_page,true);
+                    layer.Begin(width,height,reverse?0.f:1.f);
+                }
                 if(!draw_batch())oot_replay_frame.Fail(ReplayFailure::Draw);
                 else {++replayed_draws;if(oot_pose_override)++Pose::blended_draws;}
                 if(splash_old_cpu_draw.count) {
@@ -4873,10 +4886,84 @@ void RasterizerVulkan::FlushAndInvalidateRegion(PAddr addr, u32 size) {
     res_cache.InvalidateRegion(addr, size);
 }
 
+#ifdef ENABLE_OOT3D_PRESENTATION
+void RasterizerVulkan::PauseBackdrop(unsigned slot,vk::Image target,vk::Extent2D extent,
+                                     vk::Rect2D region,OOT3D::Interpolation::MenuPage page,bool rgba8) {
+    using namespace OOT3D::Interpolation;
+    const auto size=region.extent;
+    if (!size.width || !size.height || region.offset.x<0 || region.offset.y<0 ||
+        u32(region.offset.x)+size.width>extent.width || u32(region.offset.y)+size.height>extent.height)
+        return;
+    const auto frame=guest_frames.load();
+    const auto held=MenuBackdrop(frame,page);
+    const bool restore=held!=nullptr;
+    PauseImage* image=nullptr;
+    if (restore) {
+        if (*held>=oot_pause_images.size()) return;
+        image=&oot_pause_images[*held];
+        if (image->token!=held || image->surface->GetWidth()!=size.width ||
+            image->surface->GetHeight()!=size.height) return;
+    } else {
+        if (page!=MenuPage::None) return;
+        auto it=std::find_if(oot_pause_images.begin(),oot_pause_images.end(),[](const auto& entry) {
+            return entry.token.use_count()==1;
+        });
+        if (it==oot_pause_images.end()) {
+            const auto index=unsigned(oot_pause_images.size());
+            image=&oot_pause_images.emplace_back(PauseImage{std::make_shared<const unsigned>(index),{}});
+        } else image=&*it;
+        if (!image->surface || image->surface->GetWidth()!=size.width ||
+            image->surface->GetHeight()!=size.height) {
+            if (image->surface) scheduler.Finish();
+            VideoCore::SurfaceParams params;
+            params.width=params.stride=size.width;
+            params.height=size.height;
+            params.pixel_format=VideoCore::PixelFormat::RGBA8;
+            params.UpdateParams();
+            image->surface=std::make_unique<Surface>(runtime,params);
+        }
+    }
+    oot_pause_samples[slot]={page!=MenuPage::None,image->token,restore && page==MenuPage::None,frame,slot!=0};
+    if (OOT3D::CameraTransitionDiagnostics::ends.load() && OOT3D::CameraTransitionDiagnostics::Recording())
+        LOG_INFO(Render_Vulkan,"OoT pause capture draw frame={} slot={} image={} page={} restored={}",
+                 frame,slot,*image->token,static_cast<unsigned>(page),restore);
+    renderpass_cache.EndRendering();
+    scheduler.Record([target,scene=image->surface->Image(),region,restore,rgba8](vk::CommandBuffer cmd) {
+        // Replay and native attachments can have different color formats.
+        const vk::MemoryBarrier before{.srcAccessMask=vk::AccessFlagBits::eMemoryWrite | vk::AccessFlagBits::eMemoryRead,
+            .dstAccessMask=vk::AccessFlagBits::eTransferRead | vk::AccessFlagBits::eTransferWrite};
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,vk::PipelineStageFlagBits::eTransfer,{},{before},{},{});
+        const vk::ImageSubresourceLayers color{vk::ImageAspectFlagBits::eColor,0,0,1};
+        const s32 w=region.extent.width,h=region.extent.height,x=region.offset.x,y=region.offset.y;
+        const vk::Offset3D src_offset=restore ? vk::Offset3D{} : vk::Offset3D{x,y,0};
+        const vk::Offset3D dst_offset=restore ? vk::Offset3D{x,y,0} : vk::Offset3D{};
+        const vk::Image src=restore ? scene : target, dst=restore ? target : scene;
+        if (rgba8) {
+            const vk::ImageCopy copy{.srcSubresource=color,.srcOffset=src_offset,
+                .dstSubresource=color,.dstOffset=dst_offset,.extent={region.extent.width,region.extent.height,1}};
+            cmd.copyImage(src,vk::ImageLayout::eGeneral,dst,vk::ImageLayout::eGeneral,copy);
+        } else {
+            const vk::ImageBlit blit{.srcSubresource=color,
+                .srcOffsets=std::array{src_offset,vk::Offset3D{src_offset.x+w,src_offset.y+h,1}},
+                .dstSubresource=color,
+                .dstOffsets=std::array{dst_offset,vk::Offset3D{dst_offset.x+w,dst_offset.y+h,1}}};
+            cmd.blitImage(src,vk::ImageLayout::eGeneral,dst,vk::ImageLayout::eGeneral,blit,vk::Filter::eNearest);
+        }
+        const vk::MemoryBarrier after{.srcAccessMask=vk::AccessFlagBits::eTransferRead | vk::AccessFlagBits::eTransferWrite,
+            .dstAccessMask=vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite};
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,vk::PipelineStageFlagBits::eAllCommands,{},{after},{},{});
+    });
+}
+#endif
+
 void RasterizerVulkan::ClearAll(bool flush) {
 #ifdef ENABLE_OOT3D_PRESENTATION
     ResetSunDepth();
     ++OOT3D::Interpolation::generation;
+    OOT3D::Interpolation::ResetPauseHold();
+    oot_pause_samples={};
+    oot_pause_displays={};
+    oot_scene_effects_frame=~u64{};
     oot_replay_frame.Reset();oot_rate_clock.Reset();
     for(auto& slot:oot_replay_slots)slot.Reset();
     oot_color_clears.Reset();OOT3D::Interpolation::Pose::Reset();
@@ -4897,6 +4984,25 @@ void RasterizerVulkan::ClearAll(bool flush) {
 
 bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
     const bool result=res_cache.AccelerateDisplayTransfer(config);
+#ifdef ENABLE_OOT3D_PRESENTATION
+    std::optional<OOT3D::Interpolation::PauseDisplaySample> pause_sample;
+    const auto frame=OOT3D::Interpolation::guest_frames.load();
+    if (result && oot_scene_effects_applied && oot_scene_effects_target &&
+        config.GetPhysicalInputAddress()==oot_scene_effects_target &&
+        frame>=oot_scene_effects_frame && frame-oot_scene_effects_frame<=1) {
+        pause_sample=oot_pause_samples[0];
+        pause_sample->menu=oot_backdrop_menu_drawn;
+        // The final gameplay midpoint may never be submitted once the guest
+        // switches pages. Carry its pre-HUD image with the matching native LCD.
+        const auto& mid=oot_pause_samples[1];
+        if (OOT3D::Interpolation::PauseInputPending(frame) && !pause_sample->menu && !pause_sample->resumed &&
+            oot_rate_plan.fps==60 && oot_rate_plan.source_fps==30 &&
+            oot_replay_frame.frame==pause_sample->draw_frame && oot_replay_frame.world &&
+            !oot_replay_frame.failed && mid.draw_frame==pause_sample->draw_frame && !mid.resumed)
+            pause_sample->opening_midpoint=mid.scene;
+    }
+    oot_pause_displays.Transfer(config.GetPhysicalOutputAddress(),pause_sample);
+#endif
 #ifdef ENABLE_MM3D_PRESENTATION
     if(MM3D::ScreenShrink::native_normalized.load() &&
        MM3D::ScreenShrink::presentation_scale.load()<1.f) {
@@ -4991,6 +5097,9 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
         (float)src_rect.bottom / (float)scaled_height, (float)src_rect.left / (float)scaled_width,
         (float)src_rect.top / (float)scaled_height, (float)src_rect.right / (float)scaled_width);
 
+#ifdef ENABLE_OOT3D_PRESENTATION
+    screen_info.oot_pause_sample=oot_pause_displays.Read(framebuffer_addr);
+#endif
     screen_info.image_view = src_surface.ImageView();
 
     return true;
@@ -5286,6 +5395,10 @@ void RasterizerVulkan::UploadUniforms(bool accelerate_draw) {
 void RasterizerVulkan::SwitchDiskResources(u64 title_id) {
 #ifdef ENABLE_OOT3D_PRESENTATION
     ++OOT3D::Interpolation::generation;
+    OOT3D::Interpolation::ResetPauseHold();
+    oot_pause_samples={};
+    oot_pause_displays={};
+    oot_scene_effects_frame=~u64{};
     oot_replay_frame.Reset();oot_rate_clock.Reset();
     for(auto& slot:oot_replay_slots)slot.Reset();
     oot_color_clears.Reset();OOT3D::Interpolation::Pose::Reset();

@@ -2,10 +2,14 @@
 // Copyright 2026 MM3D presentation contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include "oot3d/interpolation_rate.h"
 #include <cstdint>
+#include <deque>
 #include <mutex>
+#include <memory>
 #include <optional>
 #include "oot3d/interpolation_math.h"
 namespace OOT3D::Interpolation {
@@ -30,6 +34,237 @@ inline std::atomic<unsigned> native_lens_draws{0},warped_lens_draws{0},attached_
 // distinguishes unavailable scene history from renderer/projection failures.
 inline std::array<std::atomic<unsigned>,unsigned(ReplayFailure::Count)> replay_failures{};
 inline std::atomic<std::uint64_t> guest_frames{0};
+// The touch shortcut can take two gameplay swaps before the menu draw.
+// The first menu image can share a guest frame number with the preceding gameplay swap.
+inline std::atomic<std::uint64_t> pause_hold_through{0};
+// Presentation and HID run on different threads. The token pins the exact
+// pre-HUD image belonging to the native or interpolated sample on screen.
+using PauseScene = std::shared_ptr<const unsigned>;
+// The guest double-buffers its LCD output. Keep each buffer's scene with
+// its pixels until the game actually overwrites that transfer destination.
+struct PauseDisplaySample {
+    bool menu{};
+    PauseScene scene;
+    bool resumed{}; // World restored before this sample's own HUD draws.
+    std::uint64_t draw_frame{};
+    bool interpolated{};
+    bool gameplay_60hz{}; // Selected output cadence on the presenting window.
+    PauseScene opening_midpoint{}; // Same draw as the native LCD transfer.
+};
+class PauseDisplayBuffers {
+    struct Entry { std::uint32_t address{}; PauseDisplaySample sample; };
+    std::array<Entry,4> buffers{}; // Two LCD buffers per eye.
+    unsigned next{};
+public:
+    void Transfer(std::uint32_t address,std::optional<PauseDisplaySample> sample) {
+        if (!address) return;
+        auto it=std::find_if(buffers.begin(),buffers.end(),[&](const Entry& e){return e.address==address;});
+        if (it!=buffers.end()) *it=sample?Entry{address,*sample}:Entry{};
+        else if (sample) {
+            buffers[next]={address,*sample};
+            next=(next+1)%buffers.size();
+        }
+    }
+    std::optional<PauseDisplaySample> Read(std::uint32_t address) const {
+        if (address)
+            for (const auto& entry:buffers)
+                if (entry.address==address) return entry.sample;
+        return {};
+    }
+};
+inline std::mutex pause_scene_mutex;
+inline PauseScene displayed_scene, paused_scene, resume_scene;
+inline std::uint64_t resume_frame=0, resume_draw_frame=0;
+inline bool resume_presented=false;
+// Gameplay samples already in flight when the presenter freezes. Keep
+// their clean worlds in order so unpausing can show the movement between the
+// button press and the simulation's actual stop, with the returning HUD.
+inline constexpr unsigned MaxOpeningFrames=4;
+struct OpeningWorld {
+    PauseScene scene;
+    bool intermediate{};
+};
+inline std::deque<OpeningWorld> opening_frames;
+inline std::uint64_t displayed_draw_frame=0, next_opening_frame=0, resume_deadline=0;
+inline bool displayed_interpolated=false, displayed_at_60hz=false, collecting_opening=false;
+inline bool resume_at_60hz=false;
+inline std::atomic<std::uint64_t> single_tick_resume_draw{~std::uint64_t{}};
+// Map can submit several LCD buffers during setup before drawing its backdrop.
+inline std::optional<std::uint64_t> first_unready_menu_frame;
+// The map header runs on the guest clock. Keep its first pose while the LCD
+// still shows the pinned gameplay image.
+inline std::atomic<bool> awaiting_menu_buffer{false};
+inline void EndOpeningFrames() {
+    awaiting_menu_buffer=false;
+    opening_frames.clear();
+    collecting_opening=false;
+    first_unready_menu_frame.reset();
+}
+inline std::atomic<bool> native_pause_active{false};
+inline void ResetPauseHold() {
+    std::scoped_lock lock{pause_scene_mutex};
+    pause_hold_through=0;
+    single_tick_resume_draw=~std::uint64_t{};
+    EndOpeningFrames();
+    native_pause_active=false;
+    resume_scene.reset();
+    displayed_scene.reset();
+    paused_scene.reset();
+}
+inline int BeginPauseHold(std::uint64_t frame) {
+    std::scoped_lock lock{pause_scene_mutex};
+    resume_scene.reset();
+    paused_scene=displayed_scene;
+    resume_at_60hz=displayed_at_60hz;
+    EndOpeningFrames();
+    collecting_opening=bool(paused_scene);
+    awaiting_menu_buffer=collecting_opening;
+    next_opening_frame=displayed_draw_frame+(displayed_interpolated?0:1);
+    // Bound the hold if the game rejects the button during a transition.
+    pause_hold_through=frame+2;
+    return paused_scene ? static_cast<int>(*paused_scene) : -1;
+}
+// Start can be queued as a native tab touch. Continue holding its first
+// sample while the touch is being delivered, including a repeated guest swap.
+inline bool PauseInputPending(std::uint64_t frame) {
+    const auto through=pause_hold_through.load();
+    return through && frame<=through;
+}
+inline void ContinuePauseTouch(std::uint64_t frame) {
+    if (PauseInputPending(frame)) pause_hold_through=frame+2;
+}
+inline void NativePauseActive(bool active,bool returning_to_play=true) {
+    if (native_pause_active.load()==active) return;
+    std::scoped_lock lock{pause_scene_mutex};
+    if (active) {
+        resume_scene.reset();
+        // If a rejected input expired and a new native opening arrives,
+        // use the frame now on screen. A live request keeps its original pin.
+        if (!paused_scene || !PauseInputPending(guest_frames.load())) {
+            paused_scene=displayed_scene;
+            resume_at_60hz=displayed_at_60hz;
+            EndOpeningFrames();
+            awaiting_menu_buffer=bool(paused_scene);
+        }
+    } else {
+        awaiting_menu_buffer=false;
+        resume_scene=returning_to_play ? paused_scene : PauseScene{};
+        collecting_opening=false;
+        if (!resume_scene) opening_frames.clear();
+        resume_frame=guest_frames.load();
+        resume_deadline=resume_frame+4+opening_frames.size();
+        resume_presented=false;
+        paused_scene.reset();
+        pause_hold_through=0;
+    }
+    native_pause_active=active;
+}
+inline bool HoldGameplayForPause(std::uint64_t frame, bool menu) {
+    return !menu && (native_pause_active.load() || PauseInputPending(frame));
+}
+// Keep drawing while the presenter catches up. If a surface cannot be
+// restored, the deadline releases gameplay without waiting for an acknowledgement.
+inline bool ResumeNeedsWorldHold(std::uint64_t frame) {
+    std::scoped_lock lock{pause_scene_mutex};
+    if (native_pause_active.load()) return paused_scene!=nullptr;
+    return resume_scene && frame>=resume_frame && frame<=resume_deadline &&
+           (!resume_presented || !opening_frames.empty() || frame==resume_draw_frame);
+}
+// The returning HUD can draw over each retained world on a single vblank,
+// including the pinned world for which there is no post-menu camera history.
+inline bool ScheduleResumeTick(std::uint64_t frame) {
+    std::scoped_lock lock{pause_scene_mutex};
+    if (resume_at_60hz && (!enabled || !present_60 || TargetFPS()<60)) {
+        resume_at_60hz=false;
+        std::erase_if(opening_frames,[](const OpeningWorld& world){return world.intermediate;});
+    }
+    const bool single=resume_at_60hz && resume_scene &&
+        frame>=resume_frame && frame<=resume_deadline &&
+        (!resume_presented || !opening_frames.empty() || frame==resume_draw_frame);
+    // Pose capture also needs to recognize the interval immediately after
+    // the final retained draw, when simulation first advances again.
+    if (single) single_tick_resume_draw=frame;
+    return single;
+}
+inline bool PresentPauseScene(std::uint64_t frame, bool resized, PauseDisplaySample sample) {
+    std::scoped_lock lock{pause_scene_mutex};
+    if (resized) {
+        resume_scene.reset();
+        paused_scene.reset();
+        EndOpeningFrames();
+    }
+    if (sample.menu) {
+        collecting_opening=false;
+        if (paused_scene && displayed_scene==paused_scene && sample.scene!=paused_scene &&
+            (native_pause_active.load() || PauseInputPending(frame))) {
+            if (!first_unready_menu_frame) first_unready_menu_frame=frame;
+            // Preserve the visible press frame until the menu actually draws on
+            // its pinned world. Bound the wait for unsupported render targets.
+            if (frame>=*first_unready_menu_frame && frame-*first_unready_menu_frame<8) return true;
+        }
+        awaiting_menu_buffer=false;
+    }
+    if (!resized && HoldGameplayForPause(frame,sample.menu)) {
+        if (collecting_opening && sample.scene && sample.draw_frame>=next_opening_frame &&
+            opening_frames.size()<(resume_at_60hz ? 2*MaxOpeningFrames : MaxOpeningFrames)) {
+            const auto append=[&](const PauseScene& scene,bool intermediate) {
+                if (scene && scene!=paused_scene && (opening_frames.empty() || opening_frames.back().scene!=scene))
+                    opening_frames.push_back({scene,intermediate});
+            };
+            if (resume_at_60hz) {
+                next_opening_frame=sample.draw_frame;
+                append(sample.interpolated ? sample.scene : sample.opening_midpoint,true);
+            }
+            if (!sample.interpolated) {
+                append(sample.scene,false);
+                next_opening_frame=sample.draw_frame+1;
+            }
+        }
+        return true;
+    }
+    if (!sample.menu && resume_scene && !resume_presented) {
+        if (frame>resume_deadline) {
+            resume_scene.reset();
+            EndOpeningFrames();
+        }
+        else if (frame>=resume_frame && sample.resumed && sample.scene==resume_scene)
+            resume_presented=true;
+        else return true; // The guest LCD can still point at the previous buffer.
+    }
+    displayed_draw_frame=sample.draw_frame;
+    displayed_interpolated=sample.interpolated;
+    displayed_at_60hz=sample.gameplay_60hz;
+    displayed_scene=sample.menu ? PauseScene{} : std::move(sample.scene);
+    return false;
+}
+inline PauseScene MenuBackdrop(std::uint64_t frame, MenuPage page) {
+    std::scoped_lock lock{pause_scene_mutex};
+    if (page==MenuPage::None) {
+        if (paused_scene && !HoldGameplayForPause(frame,false)) {
+            paused_scene.reset();
+            EndOpeningFrames();
+        }
+        if (resume_scene && frame>=resume_frame) {
+            // All interpolation slots for the same draw use the same world.
+            if (frame>resume_deadline) {
+                resume_scene.reset();
+                EndOpeningFrames();
+            } else if (resume_presented && frame!=resume_draw_frame) {
+                resume_scene.reset();
+                if (!opening_frames.empty()) {
+                    resume_scene=std::move(opening_frames.front().scene);
+                    opening_frames.pop_front();
+                    resume_presented=false;
+                }
+            }
+            resume_draw_frame=frame;
+            return resume_scene;
+        }
+        return {};
+    }
+    return page==MenuPage::Items || page==MenuPage::Gear || page==MenuPage::Map ||
+           page==MenuPage::Save ? paused_scene : PauseScene{};
+}
 inline std::atomic<std::int64_t> guest_time_us{0};
 // Presentation fixes such as waterfall fog also need the scene when replay is off.
 inline std::atomic<std::uint32_t> native_scene{~0u};
@@ -101,12 +336,13 @@ class PresentationClock {
     std::int64_t time{};
     unsigned stable{};
     int source_rate{};
-    bool paired{};
+    bool paired{},last_resume_tick{};
     bool guest_timed{};
 public:
-    void Reset() { frame.reset();stable=0;paired=false;guest_timed=false; }
+    void Reset() { frame.reset();stable=0;paired=false;last_resume_tick=false;guest_timed=false; }
     Presentation Next(std::uint64_t next,std::int64_t now,bool eligible,
-                      std::optional<std::int64_t> guest_ms=std::nullopt,int source_fps=30) {
+                      std::optional<std::int64_t> guest_ms=std::nullopt,int source_fps=30,
+                      bool single_resume_tick=false) {
         if(source_rate!=source_fps) {Reset();source_rate=source_fps;}
         if(frame && *frame==next)return paired?Presentation::Skip:Presentation::Native;
         const auto timestamp=guest_ms.value_or(now);
@@ -121,7 +357,14 @@ public:
         // (notably the pause backdrop capture) do not change the game's rate.
         // Frame gaps, stalls and changes of source cadence restart the track.
         stable=continuous?std::min(stable+1,2u):0;
-        frame=next;time=timestamp;guest_timed=guest_ms.has_value();paired=eligible && stable>=(source_fps==60?1u:2u);
+        // A confirmed one-vblank resume draw has already supplied a complete
+        // world. Its immediate gameplay successor can use fresh replay history.
+        if (last_resume_tick && frame && next==*frame+1 && guest_timed==guest_ms.has_value() &&
+            elapsed>=12 && elapsed<=50 && source_fps==30)
+            stable=2;
+        last_resume_tick=single_resume_tick;
+        frame=next;time=timestamp;guest_timed=guest_ms.has_value();
+        paired=!single_resume_tick && eligible && stable>=(source_fps==60?1u:2u);
         return paired?Presentation::Pair:Presentation::Native;
     }
 };

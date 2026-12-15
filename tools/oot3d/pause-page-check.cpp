@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "oot3d/pause_input.h"
 #include "oot3d/control_swap.h"
+#include "oot3d/interpolation_state.h"
 #include <cassert>
 #include <iostream>
 #include <map>
+#include <vector>
 using namespace OOT3D::PauseMenu;
 struct Memory {
     std::map<U32,U32> words;
@@ -22,8 +24,9 @@ int main() {
     m.words[0x5066f8+0x20]=model;m.words[model]=0x4ebd60;m.words[model+4]=mesh;
     const auto page=[&](U32 items,U32 gear) {m.words[0x5066f8+0x34]=items;m.words[0x50446c+0x18]=gear;};
     MenuInput input;
+    std::uint64_t input_frame=0;
     const auto poll=[&](U32 raw,bool touch,U32 filtered,unsigned x=220,bool live=true) {
-        U32 buttons=raw;assert(input.Filter(m,buttons,live)==touch);assert(buttons==filtered);
+        U32 buttons=raw;assert(input.Filter(m,buttons,live,input_frame)==touch);assert(buttons==filtered);
         if(touch)assert(input.touch_x==x);
     };
     page(2,0);
@@ -111,6 +114,177 @@ int main() {
     }
     OOT3D::ControlSwap::enabled=false;
     m.words[OOT3D::BossChallenge::Owner+8]=0;
+    m.words[UI+0x14]=1;
+
+    // The display hold starts once per opening press, with either mapping.
+    m.words[UI+0x14]=0;
+    for (U32 button : {MenuInput::Start,MenuInput::Select}) {
+        input={};
+        const bool touch=button==MenuInput::Select;
+        poll(button,touch,touch?0:button);
+        assert(input.opening_pressed);
+        poll(button,touch,touch?0:button);
+        assert(!input.opening_pressed);
+        m.words[UI+0x14]=1;poll(0,false,0);
+        poll(button,touch,touch?0:button,touch?30:220);
+        assert(!input.opening_pressed);
+        m.words[UI+0x14]=0;
+    }
+    input={};m.words[0x50af34+0x34]=0;
+    poll(MenuInput::Start,false,MenuInput::Start);assert(!input.opening_pressed);
+    poll(0,false,0);
+    poll(MenuInput::Select,false,0);assert(!input.opening_pressed);
+    m.words[0x50af34+0x34]=2;m.words[UI+0x14]=1;
+    using namespace OOT3D::Interpolation;
+    ResetPauseHold();
+    const auto native=std::make_shared<const unsigned>(0);
+    const auto midpoint=std::make_shared<const unsigned>(1);
+    PauseDisplayBuffers displays;
+    displays.Transfer(0x1000,PauseDisplaySample{false,native});
+    displays.Transfer(0x2000,PauseDisplaySample{false,midpoint});
+    assert(displays.Read(0x1000)->scene==native);
+    displays.Transfer(0x2000,PauseDisplaySample{true,{}});
+    assert(displays.Read(0x2000)->menu && !displays.Read(0x1000)->menu);
+    displays.Transfer(0x1000,{});
+    assert(!displays.Read(0x1000) && displays.Read(0x2000)->menu);
+    for (auto page : {MenuPage::Items,MenuPage::Gear,MenuPage::Map,MenuPage::Save}) {
+        for (const auto& opening : {native,midpoint}) {
+            ResetPauseHold();
+            guest_frames=100;
+            assert(!PresentPauseScene(100,false,{false,opening}));
+            BeginPauseHold(100);
+            ContinuePauseTouch(101);
+            assert(PresentPauseScene(103,false,{false,native}));
+            guest_frames=103;
+            NativePauseActive(true);
+            assert(MenuBackdrop(104,page)==opening);
+            assert(!PresentPauseScene(104,false,{true,opening}));
+            assert(PresentPauseScene(105,false,{false,native}));
+            guest_frames=120;
+            NativePauseActive(false);
+            assert(!MenuBackdrop(120,page));
+            assert(PresentPauseScene(119,false,{false,opening}));
+            assert(MenuBackdrop(120,MenuPage::None)==opening);
+            // Even a recycled LCD buffer with the right world can have the old HUD.
+            assert(PresentPauseScene(121,false,{false,opening,false}));
+            assert(!PresentPauseScene(121,false,{false,opening,true}));
+            assert(displayed_scene==opening && MenuBackdrop(120,MenuPage::None)==opening);
+            assert(!MenuBackdrop(121,MenuPage::None));
+            assert(!PresentPauseScene(122,false,{false,native}));
+        }
+    }
+    // Remembered Map: four menu-tagged preparation swaps precede the
+    // first draw using the world pinned on the Start press.
+    for (bool backdrop_available : {true,false}) {
+        ResetPauseHold();
+        guest_frames=1292;
+        PresentPauseScene(1292,false,{false,midpoint,false,1291,true});
+        BeginPauseHold(1292);
+        assert(PresentPauseScene(1293,false,{false,native,false,1292}));
+        guest_frames=1294;
+        NativePauseActive(true);
+        for (unsigned frame=1296;frame<1300;++frame)
+            assert(PresentPauseScene(frame,false,{true,{}}) && displayed_scene==midpoint);
+        assert(MenuBackdrop(1299,MenuPage::Map)==midpoint);
+        if (backdrop_available) {
+            assert(!PresentPauseScene(1300,false,{true,midpoint}));
+            assert(!PresentPauseScene(1301,false,{true,{}})); // Later tab navigation.
+        } else {
+            assert(PresentPauseScene(1300,false,{true,native}));
+            assert(!PresentPauseScene(1304,false,{true,{}})); // Unsupported surface.
+        }
+    }
+    // Trace from a moving pause: the native LCD still has two gameplay
+    // draws queued behind the visible midpoint. Replaying the midpoint alone
+    // jumps directly to the live position on the following swap.
+    for (auto page : {MenuPage::Items,MenuPage::Gear,MenuPage::Map,MenuPage::Save}) {
+        ResetPauseHold();
+        const auto next=std::make_shared<const unsigned>(2);
+        guest_frames=102;
+        PresentPauseScene(102,false,{false,midpoint,false,101,true});
+        BeginPauseHold(102);
+        assert(PresentPauseScene(102,false,{false,native,false,101}));
+        assert(PresentPauseScene(103,false,{false,native,false,101})); // Repeated LCD transfer.
+        assert(PresentPauseScene(103,false,{false,next,false,102}));
+        NativePauseActive(true);
+        assert(MenuBackdrop(106,page)==midpoint);
+        PresentPauseScene(107,false,{true,midpoint});
+        guest_frames=140;
+        NativePauseActive(false);
+        unsigned draw=140;
+        for (const auto& expected : {midpoint,native,next}) {
+            assert(ResumeNeedsWorldHold(draw));
+            assert(MenuBackdrop(draw,MenuPage::None)==expected);
+            assert(PresentPauseScene(draw,false,{false,native,false,101}));
+            assert(!PresentPauseScene(draw+1,false,{false,expected,true,draw}));
+            assert(MenuBackdrop(draw,MenuPage::None)==expected);
+            ++draw;
+        }
+        assert(!ResumeNeedsWorldHold(draw));
+        assert(!MenuBackdrop(draw,MenuPage::None));
+    }
+    // Moving at 60 Hz: an intermediate can arrive at the presenter, or only
+    // with its native LCD when the guest has already switched to the menu.
+    for (bool pin_midpoint : {false,true}) {
+        for (bool submitted_midpoint : {false,true}) {
+            ResetPauseHold();
+            const auto middle=std::make_shared<const unsigned>(3);
+            const auto last=std::make_shared<const unsigned>(4);
+            guest_frames=915;
+            PresentPauseScene(915,false,{false,native,false,914,pin_midpoint,true});
+            BeginPauseHold(915);
+            if (pin_midpoint)
+                PresentPauseScene(915,false,{false,midpoint,false,914,false,true,native});
+            if (submitted_midpoint)
+                PresentPauseScene(916,false,{false,middle,false,915,true,true});
+            PresentPauseScene(916,false,{false,last,false,915,false,true,middle});
+            PresentPauseScene(917,false,{false,last,false,915,false,true,middle});
+            NativePauseActive(true);
+            guest_frames=951;
+            NativePauseActive(false);
+            std::vector<PauseScene> expected{native};
+            if (pin_midpoint) expected.push_back(midpoint);
+            expected.push_back(middle);
+            expected.push_back(last);
+            PresentationClock clock;
+            unsigned frame=951;
+            for (const auto& scene : expected) {
+                assert(ScheduleResumeTick(frame));
+                assert(MenuBackdrop(frame,MenuPage::None)==scene);
+                assert(clock.Next(frame+1,0,true,frame*17,30,true)==Presentation::Native);
+                assert(!PresentPauseScene(frame+1,false,{false,scene,true,frame,false,true}));
+                ++frame;
+            }
+            assert(!ScheduleResumeTick(frame) && !ResumeNeedsWorldHold(frame));
+            assert(!MenuBackdrop(frame,MenuPage::None));
+            assert(clock.Next(frame+1,0,true,frame*17,30)==Presentation::Pair);
+            assert(clock.Next(frame+1,0,true,frame*17,30)==Presentation::Skip);
+            assert(clock.Next(frame+2,0,true,frame*17+33,30)==Presentation::Pair);
+            assert(clock.Next(frame+3,0,false,frame*17+66,30)==Presentation::Native);
+        }
+    }
+    for (unsigned scenario=0;scenario<4;++scenario) {
+        ResetPauseHold();
+        guest_frames=200;
+        PresentPauseScene(200,false,{false,midpoint});
+        BeginPauseHold(200);NativePauseActive(true);
+        guest_frames=205;NativePauseActive(false,scenario!=0);
+        if (scenario==1) PresentPauseScene(205,true,{false,native}); // Resize.
+        if (scenario==2) ResetPauseHold();
+        assert(!MenuBackdrop(scenario==3?210:206,MenuPage::None));
+    }
+    ResetPauseHold();
+
+    // A single short press survives many HID polls before the guest samples it.
+    m.words[UI+0x14]=0;
+    for (auto key : {MenuInput::Select,MenuInput::Start}) {
+        const bool touch=key==MenuInput::Select;
+        input={};input_frame=30;
+        poll(key,touch,touch?0:key);
+        for (unsigned i=0;i<30;++i) poll(0,touch,touch?0:key);
+        ++input_frame;poll(0,touch,touch?0:key);
+        input_frame+=4;poll(0,false,0);
+    }
     m.words[UI+0x14]=1;
 
     // Hidden cards are collapsed in fresh geometry and absent from touch mapping.

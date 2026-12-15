@@ -16,6 +16,7 @@
 #include <vk_mem_alloc.h>
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "oot3d/overlay.h"
+#include "oot3d/camera_transition_diagnostics.h"
 #include "oot3d/input.h"
 #include "oot3d/rumble.h"
 #include "oot3d/interpolation_timing.h"
@@ -205,11 +206,10 @@ PresentWindow::~PresentWindow() {
 #ifdef ENABLE_OOT3D_PRESENTATION
         oot3d_overlay.reset();
 #endif
-        auto& background = overlay_background;
-        instance.GetDevice().destroyFramebuffer(background.framebuffer);
-        instance.GetDevice().destroyImageView(background.image_view);
-        if (background.image)
-            vmaDestroyImage(instance.GetAllocator(), background.image, background.allocation);
+        instance.GetDevice().destroyFramebuffer(overlay_background.framebuffer);
+        instance.GetDevice().destroyImageView(overlay_background.image_view);
+        if (overlay_background.image)
+            vmaDestroyImage(instance.GetAllocator(), overlay_background.image, overlay_background.allocation);
     }
 #endif
     const vk::Device device = instance.GetDevice();
@@ -649,13 +649,26 @@ void PresentWindow::CopyToSwapchain(Frame* frame, bool repeat) {
 #if defined(ENABLE_MM3D_PRESENTATION) || defined(ENABLE_OOT3D_PRESENTATION)
     if (HasOverlay()) {
         auto& background = overlay_background;
-        if (background.width != frame->width || background.height != frame->height)
-            RecreateFrame(&background, frame->width, frame->height);
+        const bool resized=background.width != frame->width || background.height != frame->height;
+        if (resized) RecreateFrame(&background, frame->width, frame->height);
 
         // Save the clean composition on guest frames; restore it before every idle
         // redraw so moving/closing translucent GUI windows leaves no trails.
-        const auto source = repeat ? background.image : frame->image;
-        const auto destination = repeat ? frame->image : background.image;
+        bool reuse_background=repeat;
+#ifdef ENABLE_OOT3D_PRESENTATION
+        // Decide at presentation so frames queued before the press also freeze.
+        if (!repeat) {
+            const auto& sample=frame->oot_pause_sample;
+            const int image=sample.scene ? static_cast<int>(*sample.scene) : -1;
+            reuse_background=OOT3D::Interpolation::PresentPauseScene(frame->oot_guest_frame,resized,
+                                                                    std::move(frame->oot_pause_sample));
+            if (OOT3D::CameraTransitionDiagnostics::ends.load() && OOT3D::CameraTransitionDiagnostics::Recording())
+                LOG_INFO(Render_Vulkan,"OoT pause capture present frame={} image={} menu={} restored={} held={} native={}",
+                         frame->oot_guest_frame,image,sample.menu,sample.resumed,reuse_background,frame->oot_rumble_native);
+        }
+#endif
+        const auto source = reuse_background ? background.image : frame->image;
+        const auto destination = reuse_background ? frame->image : background.image;
         const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
         const std::array barriers{
             vk::ImageMemoryBarrier{.srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
@@ -841,7 +854,7 @@ void PresentWindow::CopyToSwapchain(Frame* frame, bool repeat) {
         // This is a presentation submission, not a physical scanout timestamp.
         // Repeated frames and the earlier interpolated pass cannot fire impacts.
         if (!repeat && frame->oot_rumble_native)
-            OOT3D::Rumble::Presented({frame->oot_rumble_frame, frame->oot_rumble_epoch});
+            OOT3D::Rumble::Presented({frame->oot_guest_frame, frame->oot_rumble_epoch});
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
         if (present_trace.session) present_trace.returned = MM3D::InterpolationPerformance::Now();

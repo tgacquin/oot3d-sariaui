@@ -1732,6 +1732,9 @@ public:
             u32 cpsr=parent.jit->Cpsr();
             oot_pause_framerate.Handle(guest,parent.jit->Regs(),parent.jit->ExtRegs(),cpsr,
                 swi-OOT3D::PauseFramerate::FirstSVC,parent.system.CoreTiming().GetGlobalTimeUs().count());
+            if(swi==OOT3D::PauseFramerate::FirstSVC && parent.jit->Regs()[5]==OOT3D::PauseFramerate::Renderer)
+                oot_orbit.TrackPause(guest,OOT3D::Interpolation::native_pause_active.load(),
+                                     OOT3D::Interpolation::guest_frames.load());
             parent.jit->SetCpsr(cpsr);
             return;
         }

@@ -17,7 +17,9 @@ namespace OOT3D::PauseMenu {
 using TitleScreen::U32;
 constexpr U32 FirstSVC=0xfff070, UI=0x5043d4;
 constexpr float Scale=.8f, OffsetY=18.f;
-constexpr float DefaultTransitionSeconds=.1f/1.5f;
+// Dekui's leftPaneTransition moves over four 30 Hz animation frames.
+constexpr float DefaultOpenSeconds=4.f/30.f;
+constexpr float DefaultTransitionSeconds=DefaultOpenSeconds;
 inline float TransitionSeconds(float value) {
     return std::isfinite(value)?std::clamp(value,.02f,2.f):DefaultTransitionSeconds;
 }
@@ -152,7 +154,7 @@ struct Layout : std::array<Pose,PartCount> {
     bool bottom_gradient=true;
     float bottom_gradient_width_percent=100,bottom_gradient_height=44,bottom_gradient_opacity=.6f;
     float header_y=0, background_darkness=0;
-    float transition_seconds=DefaultTransitionSeconds;
+    float open_seconds=DefaultOpenSeconds, transition_seconds=DefaultTransitionSeconds;
     float preview_rotation_speed=1.f;
     float selection_grow_seconds=0;
     float slot_content_scale=1.f, slot_spacing=1.f, slot_content_x=0, slot_content_y=0;
@@ -266,6 +268,8 @@ inline std::array<float,2> Move(float x,float y,Part part,const Pose& p) {
 inline std::atomic<float> motion_x{0}, motion_y{0}, motion_slots{0}, motion_bottom{0};
 // Overworld location labels descend/fade on entry and rise/fade on exit.
 // The map and parchment remain at their resting positions.
+// Controller state 20 starts a remembered Map page directly from gameplay.
+inline std::atomic<unsigned> map_open_sequence{};
 inline std::atomic<float> world_location_y{0}, world_location_alpha{1};
 inline std::atomic<float> world_panel_y{0};
 // Retain overworld art through the native unpause phase after the shared slide.
@@ -346,7 +350,7 @@ inline std::array<float,12> GrowFloor(const AnimatedQuad& q,const Layout& poses)
 }
 inline std::atomic<bool> on_top{false}, item_page{false}, gear_page{false}, dungeon_page{false};
 inline std::atomic<unsigned> dungeon_floor_rows{0};
-constexpr std::array<TitleScreen::Site,22> Sites{{
+constexpr std::array<TitleScreen::Site,25> Sites{{
     {0x300560,0xe1a00005,0xe320f000}, // End of top-screen UI queue.
     {0x300564,0xe320f000,0xebfffe34}, // Return from routed pause draw.
     {0x41982c,0xeb0014fe,0xe320f000}, // Original bottom UI draw.
@@ -369,6 +373,9 @@ constexpr std::array<TitleScreen::Site,22> Sites{{
     {0x300568,0xebfffe34,0xe3a01001}, // After custom pause layers: button prompts.
     {0x4459c8,0xebfacc6c,0xe3a00002}, // Arrow chooser dims the complete Items atlas.
     {0x300624,0xe1a07000,0xe1a08001}, // Before queued models build their matrices: quit fade handoff.
+    {0x424158,0xe598001c,0xe3500000}, // Gear overlay matrix upload during entry.
+    {0x424c20,0xe594001c,0xe3500000}, // Gear overlay submission during entry.
+    {0x424c40,0xe594003c,0xe3500000}, // Extra gear icon delay after entry.
 }};
 inline U32 Instruction(U32 pc,U32 word) {
     for(unsigned i=0;i<Sites.size();++i)
@@ -1278,6 +1285,20 @@ struct Hook {
         }
         if(site==19) {
             r[14]=Sites[19].pc+4;r[15]=0x2ffe40; // Displaced BL.
+            return;
+        }
+        if(site>=22 && site<=24) {
+            const U32 owner=r[site==22?8:4];
+            const U32 offset=site==24?0x3c:0x1c;
+            r[0]=m.Read(owner+offset).value_or(0);
+            const auto state=m.Read(owner+0x18).value_or(0);
+            if(owner==0x50446c && supported && (site==22 || drawing) && Active(m) &&
+               (state==9 || (site==24 && (state==1 || state==2)))) {
+                // The sprite manager updates before this draw. Keep the native
+                // entrance clock for input and consume its one-frame draw delay.
+                if(site==24 && r[0]>0 && r[0]<0x80000000)m.Write(owner+offset,r[0]-1);
+                r[0]=0;
+            }
             return;
         }
         if(site==17 || site==18) {

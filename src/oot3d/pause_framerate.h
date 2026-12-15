@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "oot3d/pause_menu.h"
-#include "oot3d/interpolation_rate.h"
+#include "oot3d/interpolation_state.h"
 #include "oot3d/pause_selection.h"
 #include "oot3d/file_select_timing.h"
 #include "oot3d/boss_challenge_layout.h"
@@ -11,7 +11,7 @@ using TitleScreen::U32;
 constexpr U32 FirstSVC=0xfff120, Renderer=0x5be5b8;
 // Original US code: frame deadline/accounting, preview angle, item-flight
 // easing/duration, input repeat and the equip-completion effect's clock.
-constexpr std::array<TitleScreen::Site,40> Sites{{
+constexpr std::array<TitleScreen::Site,48> Sites{{
     {0x41af74,0xe2800002,0xe585008c},
     {0x3fd3c4,0xe2811002,0xe0800001},
     {0x425704,0xeeb80ac0,0xee200a2b},
@@ -53,6 +53,14 @@ constexpr std::array<TitleScreen::Site,40> Sites{{
     {0x439554,0xe320f000,0xebfc081c}, // Save page vertical selection.
     {0x4396a0,0xe3a03000,0xe58d3000}, // Options touch / confirm, after the Back hit test.
 
+    {0x452424,0xe320f000,0xebfa428c}, // Gameplay frame immediately before Play_Update.
+    {0x42e128,0x0a00000d,0xe3a00f41}, // Magic meter growth/refill disables menu controls.
+    {0x449960,0xe320f000,0xebfa653d}, // Alternate native caller of the same Play_Update.
+    {0x439f24,0xe5840024,0xea000350}, // Save controller commits its new state.
+    {0x43a9e0,0xea0000a2,0x0055a21c}, // Touch handler after updating the button geometry.
+    {0x439868,0xe3a01001,0xe3a00000}, // Back cleanup: sound-enable argument.
+    {0x43ac40,0xe3a01001,0xe3a00000}, // Continue cleanup: same argument.
+    {0x42f080,0xe320f000,0x0a000079}, // Map opening after the HUD slide helper returns.
 }};
 // Save/Options use their own integer slide clock (owner+2c). Count in
 // 60 Hz units, then evaluate the native positions at half-frame intervals.
@@ -109,7 +117,10 @@ template<class M> bool CodeMatches(M& m) {
         if(m.Read(s.code.pc)!=std::optional<U32>{s.code.instruction} ||
            m.Read(s.code.pc+4)!=std::optional<U32>{s.code.following})return false;
     // Pane timing shares the existing description hook; require it too.
-    return m.Read(0x439658)==SaveMenu::Owner && m.Read(0x4395e8)==0xe3a03000 &&
+    return m.Read(0x42f078)==0xebfb024d && m.Read(0x2efd68)==0xe2800001 &&
+           m.Read(0x2efd74)==0xe3500004 && m.Read(0x2fd8e4)==0x01000486 && m.Read(0x2fd8d8)==0x54ac24 &&
+           m.Read(0x2fd8dc)==0x54ac20 && m.Read(0x2fd8c0)==0xeb01deed &&
+           m.Read(0x439658)==SaveMenu::Owner && m.Read(0x4395e8)==0xe3a03000 &&
            m.Read(0x439720)==0xe320f000 && m.Read(0x43ae7c)==0x587958 &&
            m.Read(0x43b590)==0xe5c8002d && m.Read(0x43b598)==0xe5c603d8 &&
            m.Read(0x43b5a0)==0xe5c8000f && m.Read(0x2f2d7c)==std::optional<U32>{0xeeb00a68} &&
@@ -127,6 +138,19 @@ struct Hook {
     template<class M> static bool BossSelector(M& m) {
         const U32 state=m.Read(BossChallenge::Owner+8).value_or(0)&255;
         return BossChallenge::Loaded(m) && !BossChallenge::InBattle(m) && ((state>=1 && state<=7) || state==13);
+    }
+    U32 paused_play=0, paused_scene_id=0;
+    bool resume_update_pending=false,resume_hold_started=false;
+    bool resume_single_tick=false;
+    template<class M> bool SamePausedGame(M& m,U32 play) const {
+        return play && play==paused_play && m.Read(play+0x104)==paused_scene_id &&
+            m.Read(PauseMenu::UI+0x20)==0 && !SaveMenu::Quitting(m) &&
+            (m.Read(play+0x5c2c).value_or(~0u)&0xff00)==0;
+    }
+    template<class M> static bool GameplaySave(M& m,U32 play) {
+        return SaveMenu::Active(m) && TitleScreen::Pointer(play,0x108) &&
+            (m.Read(play+0x100).value_or(0)&255)==3 && m.Read(PauseMenu::UI+0x20)==0 &&
+            !DeathMenu::Active(m);
     }
     float preview_fraction=0;
     U32 preview_owner=0;
@@ -198,6 +222,61 @@ struct Hook {
 
     template<class M,class R,class F>
     void Handle(M& m,R& r,F& f,U32& cpsr,unsigned site,std::int64_t now=0) {
+        if(site==47) {
+            // State 20 waits four ticks for HUD offsets before it opens Map.
+            // Finish the remaining native steps in this update, then let the
+            // controller start the page over the frame pinned on the press.
+            if(!r[0] && r[5]==0x50af34 && m.Read(r[5]+0x34)==20) {
+                const auto step=m.Read(r[5]+0x5c).value_or(0);
+                if(step==1)++PauseMenu::map_open_sequence;
+                if(step>=1 && step<=3)r[15]=0x42f078;
+            }
+            return; // Displaced NOP preserves the native comparison flags.
+        }
+        if(site==43 || site==44) {
+            if(site==43)m.Write(r[4]+0x24,r[0]); // Displaced STR.
+            else r[15]=0x43ac70; // Displaced branch to dispatcher epilogue.
+            if(r[4]!=SaveMenu::Owner || m.Read(r[4]+0x28)!=2)return;
+            const auto state=m.Read(r[4]+0x24);
+            if(state!=14 && !(site==43 && state==2))return;
+            // Back or Continue just committed. Call the same sound routine
+            // and arguments used by 2fd84c(0,1), leaving its mode change for
+            // the native cleanup frame. The dispatcher saved LR on entry.
+            r[0]=0x01000486;r[1]=0;r[2]=4;r[3]=0x54ac20;
+            m.Write(r[13],r[3]);m.Write(r[13]+4,0x54ac24);
+            r[14]=0x43ac70;r[15]=0x37547c;
+            return;
+        }
+        if(site==45 || site==46) {
+            const auto closing_state=site==45?2u:14u;
+            r[1]=(r[5]==SaveMenu::Owner && m.Read(r[5]+0x28)==2 &&
+                  m.Read(r[5]+0x24)==closing_state)?0:1;
+            return;
+        }
+        if(site==41) {
+            // The native checks before and after this branch still guard scene
+            // changes, dialogue, etc. Only an explicit opening request may
+            // interrupt meter initialization; leave the magic state untouched.
+            if((cpsr&(1u<<30)) && !Interpolation::PauseInputPending(Interpolation::guest_frames.load()))
+                r[15]=0x42e164;
+            return;
+        }
+        if(site==40 || site==42) {
+            // The top-level play loop still polls input and draws the menu.
+            if(resume_update_pending && m.Read(PauseMenu::UI+0xc)==r[0] &&
+               !PauseMenu::Active(m) && !GameplaySave(m,r[0])) {
+                // Draw the retained worlds without moving the simulation farther
+                // ahead. The native frame loop still polls input and draws the HUD.
+                const bool same=SamePausedGame(m,r[0]);
+                const bool waiting=same && Interpolation::ResumeNeedsWorldHold(Interpolation::guest_frames.load());
+                if(same && (!resume_hold_started || waiting)) {
+                    r[15]=Sites[site].pc+8;
+                    resume_hold_started=true;
+                }
+                resume_update_pending=waiting;
+            }
+            return;
+        }
         if(site==38) {
             // Both remaining buttons are on row zero. Recover old states
             // with Options focused, then continue with the normal hit tests.
@@ -255,6 +334,29 @@ struct Hook {
             // Latch once: closing the menu during this frame must not change
             // the matching swap's accounting. File select has its own clocks.
             fast=r[5]==Renderer && PauseMenu::Active(m);
+            bool save=false;
+            resume_single_tick=false;
+            if(r[5]==Renderer) {
+                const auto play=m.Read(PauseMenu::UI+0xc).value_or(0);
+                save=GameplaySave(m,play);
+                const bool paused=fast || save;
+                if(paused) {
+                    paused_play=SaveMenu::Quitting(m)?0:play;
+                    paused_scene_id=m.Read(play+0x104).value_or(~0u);
+                    resume_update_pending=paused_play!=0;
+                    resume_hold_started=false;
+                }
+                // Play_Update can occur on either side of this frame-accounting
+                // hook. Use the current scene and transition flags for the handoff.
+                if(paused || Interpolation::native_pause_active.load())
+                    Interpolation::NativePauseActive(paused,paused || SamePausedGame(m,play));
+                // The final retained world already brings the first live midpoint
+                // in one vblank later. Give that live draw both vblanks so its
+                // native image and the next midpoint each have a display slot.
+                if(!paused && resume_update_pending && SamePausedGame(m,play))
+                    resume_single_tick=Interpolation::ScheduleResumeTick(Interpolation::guest_frames.load());
+                if(!paused && !resume_update_pending)paused_play=0;
+            }
             boss_fast=r[5]==Renderer && BossSelector(m);
             const bool was_death=death_fast;
             death_fast=r[5]==Renderer && DeathMenu::CodeMatches(m) && DeathMenu::FastPresentation(m);
@@ -268,14 +370,14 @@ struct Hook {
             file.Frame(r[5]==Renderer && (keyboard || FileSelect::Active(m)) && FileSelectTiming::CodeMatches(m));
             using Interpolation::MenuPage;
             Interpolation::menu_page=file.active?(keyboard?MenuPage::NameEntry:MenuPage::FileSelect):
-                death_fast?MenuPage::Death:fast?PauseMenu::PresentationPage(m):MenuPage::None;
+                death_fast?MenuPage::Death:save?MenuPage::Save:fast?PauseMenu::PresentationPage(m):MenuPage::None;
             if(!fast) {preview_fraction=0;preview_owner=0;remainder={};}
             if(m.Read(0x5066f8+0x34)!=std::optional<U32>{9})remainder={};
-            r[0]+=(fast || death_fast || file.active || boss_fast)?1:2;
+            r[0]+=(fast || death_fast || file.active || boss_fast || resume_single_tick)?1:2;
         } else if(site==28) {
             r[0]=fast && SaveMenu::Active(m) && m.Read(SaveMenu::Owner+0x2c).value_or(8)<8?0:1;
         } else if(site==1) {
-            r[1]+=((fast || death_fast || file.active || boss_fast) && r[4]==Renderer)?1:2;
+            r[1]+=((fast || death_fast || file.active || boss_fast || resume_single_tick) && r[4]==Renderer)?1:2;
         } else if(site==2) {
             if(preview_owner!=r[4]) {preview_owner=r[4];preview_fraction=0;}
             const float angle=float(std::bit_cast<std::int32_t>(f[0]));

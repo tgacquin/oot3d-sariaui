@@ -38,10 +38,22 @@ int main(int argc,char** argv) {
         }
         m.words[Entry+4]^=1;assert(!CodeMatches(m));m.words.clear();
     }
+    // Dekui capture: half an animation frame every 60 Hz tick, rest at frame four.
+    Slide entrance;
+    for(unsigned tick=1;tick<=8;++tick) {
+        entrance.Advance(true,1.f/60,PauseMenu::DefaultOpenSeconds);
+        const float phase=tick/8.f;
+        assert(std::abs(entrance.Visibility()-phase)<.0001f);
+        assert(std::abs(entrance.Visibility(1.15f)-std::min(1.f,1.15f*phase))<.0001f);
+    }
+    for(unsigned tick=1;tick<=8;++tick) {
+        entrance.Advance(false,1.f/60,PauseMenu::DefaultTransitionSeconds);
+        assert(std::abs(entrance.Visibility()-(1.f-tick/8.f))<.0001f);
+    }
     Slide slide;
-    for(int i=0;i<2;++i)slide.Advance(true,1.f/30);
+    for(int i=0;i<4;++i)slide.Advance(true,1.f/30);
     assert(slide.progress==1 && slide.Y()==0);
-    slide.Advance(false,Duration/2);
+    slide.Advance(false,Duration/4);slide.Advance(false,Duration/4);
     assert(std::abs(slide.Y()+Height/2)<.001);
     // Sampling at 120 adds one position between each pair of native banner
     // positions while both render rates reach the endpoint on the same tick.
@@ -289,12 +301,13 @@ int main(int argc,char** argv) {
         }
         m.words[0x54ac4c]=0x01000000;
     }
-    hook.Update(m,100000,true);assert(hook.slide.progress>0);
+    hook.Update(m,66666,true);hook.Update(m,100000,true);assert(hook.slide.progress>0);
     hook.Update(m,133334,true);hook.Update(m,166668,true);assert(hook.slide.progress==1);
     m.words[0x54ac4c]=0;hook.Update(m,200000,true);
     assert(hook.offset<0 && PauseMenu::Active(m)); // Close starts while other widgets remain active.
-    hook.Update(m,250000,true);hook.Update(m,266670,true);assert(hook.slide.progress==0);
-    m.words[0x54ac4c]=0x01000000;hook.Update(m,300000,true);assert(hook.slide.progress>0);
+    for(int tick=1;tick<=6;++tick)hook.Update(m,200000+tick*16667,true);
+    assert(hook.slide.progress==0);
+    m.words[0x54ac4c]=0x01000000;hook.Update(m,316667,true);assert(hook.slide.progress>0);
     hook.Update(m,350000,false);assert(!hook.presenting && hook.slide.progress==0);
     PauseMenu::SetLayout({},false);hook.Update(m,400000,true);
     std::array<U32,16> regs{};
@@ -439,13 +452,37 @@ int main(int argc,char** argv) {
         }
         m.words=original;
     }
+    // A 42 ms slide can finish while the gameplay buffer is still on screen.
+    {
+        const auto original=m.words;
+        auto fast=locations;fast.open_seconds=.042f;PauseMenu::SetLayout(fast,false);
+        m.words[0x54ac4c]=0x01000000;m.words[0x4fda6c+0x50]=0;
+        m.words[0x506cb0+0x38]=0;
+        Hook opening;opening.last_time=1000000;
+        opening.presenting=true;opening.last_tab=Interpolation::MenuPage::Items;
+        opening.slide.progress=1;
+        ++PauseMenu::map_open_sequence;
+        Interpolation::awaiting_menu_buffer=true;
+        for(unsigned frame=1;frame<=5;++frame) {
+            if(frame==3)m.words[0x506cb0+0x38]=9;
+            opening.Update(m,1000000+16667*frame,true);
+            assert(opening.ShowContents() && opening.slide.progress>.39f && opening.slide.progress<.41f);
+            assert(PauseMenu::motion_y<0 && PauseMenu::world_location_y<0 && PauseMenu::world_panel_y>0);
+        }
+        Interpolation::PresentPauseScene(6,false,{.menu=true});
+        opening.Update(m,1100002,true);
+        assert(opening.slide.progress>.79f && opening.slide.progress<.81f);
+        opening.Update(m,1116669,true);
+        assert(opening.slide.progress==1 && PauseMenu::world_location_alpha==1);
+        m.words=original;PauseMenu::SetLayout(locations,false);
+    }
     // Location widgets share the green header's clock, including when their
     // models arrive late. Tab changes never start a new entrance, even during
     // a slow pause opening; closing after a tab change still animates.
     {
         const auto original=m.words;
         m.words[0x54ac4c]=0x01000000;m.words[0x506cb0+0x38]=1;m.words[0x4fda6c+0x50]=0;
-        auto slow=locations;slow.transition_seconds=.25f;PauseMenu::SetLayout(slow,false);
+        auto slow=locations;slow.open_seconds=slow.transition_seconds=.25f;PauseMenu::SetLayout(slow,false);
         Hook opening;opening.last_time=1000000;
         m.words[location+4]=0;
         float previous_alpha=0;
@@ -542,7 +579,7 @@ int main(int argc,char** argv) {
         }
         assert(!MapLocation::Material(m,preview_model,material_alpha));
         assert(!MapLocation::Material(m,source,material_alpha));
-        close.Update(m,1200000,true);
+        close.Update(m,1066667,true);close.Update(m,1116667,true);close.Update(m,1200000,true);
         assert(close.slide.progress==0 && !close.ForegroundModel(m,paper_model));
         assert(PauseMenu::motion_x==0 && PauseMenu::world_location_alpha==0);
         assert(close.ShowContents() && PauseMenu::world_exit_hold);
@@ -565,10 +602,10 @@ int main(int argc,char** argv) {
                PauseMenu::world_location_alpha>0 && PauseMenu::world_location_alpha<1);
         assert(!close.ForegroundModel(m,paper_model) && !PauseMenu::world_exit_hold);
         assert(PauseMenu::dungeon_exit_hold && PauseMenu::DungeonPage(m));
-        close.Update(m,1266667,true);assert(close.slide.progress==0);
+        close.Update(m,1266667,true);close.Update(m,1316667,true);close.Update(m,1333334,true);assert(close.slide.progress==0);
         // Keep routing the dungeon art through native cleanup, so there is
         // never a gray-only gap before gameplay actually resumes.
-        m.words[0x506cb0+0x38]=0;close.Update(m,1283334,true);
+        m.words[0x506cb0+0x38]=0;close.Update(m,1350001,true);
         assert(!PauseMenu::world_exit_hold && PauseMenu::dungeon_exit_hold);
         assert(close.ShowContents() && PauseMenu::DungeonPage(m));
         const auto dungeon_before=m.words;

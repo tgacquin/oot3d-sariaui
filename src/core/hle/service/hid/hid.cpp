@@ -4,6 +4,7 @@
 
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "oot3d/orbit_camera.h"
+#include "oot3d/camera_transition_diagnostics.h"
 #include "oot3d/gyro_aim.h"
 #include "oot3d/pause_input.h"
 #include "oot3d/control_swap.h"
@@ -163,6 +164,7 @@ void Module::LoadInputDevices() {
     oot_zl=Input::CreateDevice<Input::ButtonDevice>(Settings::values.current_input_profile.buttons[Settings::NativeButton::ZL]);
     oot_zr=Input::CreateDevice<Input::ButtonDevice>(Settings::values.current_input_profile.buttons[Settings::NativeButton::ZR]);
     OOT3D::ControlSwap::file_menu_shoulders=-1;
+    OOT3D::Interpolation::ResetPauseHold();
     OOT3D::ItemEquip::input={};
     OOT3D::ItemUse::input={};
     OOT3D::PauseMenu::menu_input={};
@@ -269,6 +271,16 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         OOT3D::QOL::Poll(guest,state.hex,orbit_live && !OOT3D::visible.load(),
             system.CoreTiming().GetGlobalTimeUs().count());
         menu_touch=OOT3D::PauseMenu::menu_input.Filter(guest,state.hex,orbit_live);
+        if (menu_touch && OOT3D::PauseMenu::menu_input.target==OOT3D::PauseMenu::MenuInput::Target::OpenLast &&
+            !OOT3D::PauseMenu::menu_input.opening_pressed)
+            OOT3D::Interpolation::ContinuePauseTouch(OOT3D::Interpolation::guest_frames.load());
+        if (OOT3D::PauseMenu::menu_input.opening_pressed && !OOT3D::visible.load() &&
+            OOT3D::Ocarina::State(guest)==0 && OOT3D::DPad::Gameplay(guest)) {
+            const auto frame=OOT3D::Interpolation::guest_frames.load();
+            const auto image=OOT3D::Interpolation::BeginPauseHold(frame);
+            if (OOT3D::CameraTransitionDiagnostics::ends.load() && OOT3D::CameraTransitionDiagnostics::Recording())
+                LOG_INFO(Core,"OoT pause capture press frame={} image={} shortcut={}",frame,image,menu_touch);
+        }
     };
 #endif
     using namespace Settings::NativeButton;

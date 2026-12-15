@@ -52,6 +52,9 @@ struct TextureInfo {
 };
 
 struct ScreenInfo {
+#ifdef ENABLE_OOT3D_PRESENTATION
+    std::optional<OOT3D::Interpolation::PauseDisplaySample> oot_pause_sample;
+#endif
     TextureInfo texture;
     Common::Rectangle<f32> texcoords;
     vk::ImageView image_view;
@@ -115,7 +118,7 @@ private:
     std::array<unsigned,11> midpoint_status_counts{};
     s64 midpoint_status_time{};
     unsigned midpoint_status_pairs{};
-    void CaptureMidpointFrame(Frame* frame, const std::string& path);
+    void CapturePresentedFrame(Frame* frame, const std::string& path);
     void DrawMidpointTop(const Common::Rectangle<u32>& top_screen);
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION

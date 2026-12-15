@@ -18,6 +18,33 @@ int main() {
         assert(Near(report.minimum,1.0/120) && Near(report.maximum,1.0/120));
         assert(Timing::TakeDisplayed().count==0);
     }
+    // Link advances 5.5 units on the first live update. The retained
+    // handoff puts its pose only one vblank after the frozen skeleton.
+    {
+        Pose::History poses;
+        Pose::Sample link;
+        link.key={1,2,3,4,1};
+        link.camera={Math::Identity(),1,2,0,100000,true};
+        link.world[0]=link.native[0]=Math::Identity();
+        const auto observe=[&](unsigned frame,std::int64_t time,double x) {
+            link.frame=frame;link.time=link.camera.time=time;
+            link.world[0][0][3]=link.native[0][0][3]=x;
+            poses.Observe(link);
+            return Pose::Resolve(poses.Pairs(),link.native,link.camera,frame,time);
+        };
+        assert(!observe(100,100000,0));
+        single_tick_resume_draw=101;
+        assert(observe(101,116700,0));
+        assert(!ScheduleResumeTick(102));
+        const auto resumed=observe(102,133400,5.5);
+        assert(resumed && Near(resumed->palette[0][0][3],2.75));
+        const auto running=observe(103,166800,11);
+        assert(running && Near(running->palette[0][0][3],8.25));
+        assert(!observe(104,183500,16.5));
+        single_tick_resume_draw=106;
+        assert(!observe(106,200200,22)); // Missing native pose.
+        ResetPauseHold();
+    }
     for(int fps=30;fps<=120;++fps) {
         RateClock clock;unsigned count=0;double previous=0;
         for(unsigned frame=0;frame<300;++frame) {

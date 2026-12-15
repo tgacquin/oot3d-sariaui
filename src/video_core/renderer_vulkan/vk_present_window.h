@@ -36,8 +36,9 @@ class RenderManager;
 
 struct Frame {
 #ifdef ENABLE_OOT3D_PRESENTATION
-    u64 oot_rumble_frame{}, oot_rumble_epoch{};
+    u64 oot_guest_frame{}, oot_rumble_epoch{};
     bool oot_rumble_native{};
+    OOT3D::Interpolation::PauseDisplaySample oot_pause_sample;
     int oot_fps=60;
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION

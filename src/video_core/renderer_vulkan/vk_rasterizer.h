@@ -158,6 +158,17 @@ public:
             oot_replay_slots[0].layer && oot_replay_slots[0].layer->Visible();
     }
     MM3D::PromptLayer* OotMidpointLayer(unsigned slot=0) const {return oot_replay_slots[slot].layer.get();}
+    bool RenderedMenuFrame(u64 completed,bool menu) const {
+        // A pause transition can occur after the guest submits its last draw.
+        if (completed && oot_scene_effects_frame==completed-1 && oot_scene_effects_applied)
+            return oot_backdrop_menu_drawn;
+        return menu;
+    }
+    OOT3D::Interpolation::PauseDisplaySample PauseSceneForPresent(unsigned slot,u64 frame) const {
+        // EndGameFrame can increment between the last draw and presentation.
+        return frame>=oot_scene_effects_frame && frame-oot_scene_effects_frame<=1 ?
+            oot_pause_samples[slot] : OOT3D::Interpolation::PauseDisplaySample{};
+    }
     const OOT3D::Interpolation::RatePlan& OotRatePlan() const {return oot_rate_plan;}
 #endif
     void FlushAll() override;
@@ -394,6 +405,17 @@ private:
     PipelineCache pipeline_cache;
     TextureRuntime runtime;
     RasterizerCache res_cache;
+#ifdef ENABLE_OOT3D_PRESENTATION
+    struct PauseImage {
+        OOT3D::Interpolation::PauseScene token;
+        std::unique_ptr<Surface> surface;
+    };
+    OOT3D::Interpolation::PauseDisplayBuffers oot_pause_displays;
+    std::vector<PauseImage> oot_pause_images;
+    std::array<OOT3D::Interpolation::PauseDisplaySample,SceneEffects::SkySlots> oot_pause_samples{};
+    void PauseBackdrop(unsigned slot,vk::Image target,vk::Extent2D extent,vk::Rect2D region,
+                       OOT3D::Interpolation::MenuPage page,bool rgba8);
+#endif
 #ifdef ENABLE_OOT3D_PRESENTATION
     HDFontCache hd_fonts;
 #endif

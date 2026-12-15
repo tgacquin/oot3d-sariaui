@@ -207,6 +207,9 @@ void RendererVulkan::PrepareRendertarget() {
 
         const auto color_fill = fb_id == 0 ? regs_lcd.color_fill_top : regs_lcd.color_fill_bottom;
         if (color_fill.is_enabled) {
+#ifdef ENABLE_OOT3D_PRESENTATION
+            screen_infos[i].oot_pause_sample.reset();
+#endif
             screen_infos[i].image_view = texture.image_view;
             FillScreen(color_fill.AsVector(), texture);
             continue;
@@ -273,6 +276,7 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
                                     bool flipped) {
 #ifdef ENABLE_OOT3D_PRESENTATION
     const auto rumble_frame = OOT3D::Rumble::CaptureFrame(OOT3D::Interpolation::guest_frames.load());
+    const bool menu_frame = OOT3D::Interpolation::menu_page.load() != OOT3D::Interpolation::MenuPage::None;
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
     MM3D::InterpolationPerformance::Tick(MM3D::CameraMidpoint::enabled.load(),MM3D::CameraMidpoint::present_60.load());
@@ -341,7 +345,10 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
                     d.hits,d.first.renderer,d.first.primitive,d.second.renderer,d.second.primitive,d.description);
         }
         const bool ready=rasterizer.OotMidpointReady();
-        const auto plan=oot_midpoint_clock.Next(guest_frames.load(),0,ready,guest_time_us.load()/1000,rasterizer.OotRatePlan().source_fps);
+        const auto completed=guest_frames.load();
+        const bool single_resume_tick=completed && single_tick_resume_draw.load()==completed-1;
+        const auto plan=oot_midpoint_clock.Next(completed,0,ready,guest_time_us.load()/1000,
+                                                rasterizer.OotRatePlan().source_fps,single_resume_tick);
         replay_status=ready?ReplayStatus::Cadence:ReplayStatus::Incomplete;
         static std::uint64_t surface_present_frame=~std::uint64_t{};
         if(SurfaceCapture::active.load() && surface_present_frame!=guest_frames.load()) {
@@ -360,6 +367,7 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
             Core::PerfStats::game_frames_updated=false;return;
         }
         if(plan==Presentation::Pair) {passes=rasterizer.OotRatePlan().count;oot_sample_present=true;++presented_pairs;replay_status=ReplayStatus::Active;}
+        else if(single_resume_tick)replay_status=ReplayStatus::Active;
         else if(Core::PerfStats::game_frames_updated)++fallback_frames;
     } else {
         oot_midpoint_clock.Reset();replay_status=Replaying()?ReplayStatus::Settings:ReplayStatus::Off;
@@ -474,6 +482,9 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
 #ifdef ENABLE_MM3D_PRESENTATION
         const auto input_timing=MM3D::InputLatency::BeginFrame();
 #endif
+#ifdef ENABLE_OOT3D_PRESENTATION
+        const unsigned slot=oot_midpoint_presenting ? pass+1 : 0;
+#endif
         Frame* frame;
         {
 #ifdef ENABLE_MM3D_PRESENTATION
@@ -490,7 +501,16 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
 #ifdef ENABLE_OOT3D_PRESENTATION
         frame->interpolated_pair=oot_sample_present;
         frame->oot_fps=rasterizer.OotRatePlan().fps;
-        frame->oot_rumble_frame=rumble_frame.frame;
+        const auto eye=static_cast<unsigned>(Settings::values.mono_render_option.GetValue());
+        const auto& lcd=screen_infos[eye].oot_pause_sample;
+        const bool native_lcd=!oot_midpoint_presenting && lcd.has_value();
+        frame->oot_pause_sample=native_lcd ? *lcd : rasterizer.PauseSceneForPresent(slot,rumble_frame.frame);
+        if (!native_lcd)
+            frame->oot_pause_sample.menu=rasterizer.RenderedMenuFrame(rumble_frame.frame,menu_frame);
+        frame->oot_pause_sample.gameplay_60hz=oot_eligible && rasterizer.OotRatePlan().fps==60 &&
+            rasterizer.OotRatePlan().source_fps==30;
+        if (isSecondaryWindow) frame->oot_pause_sample.scene.reset();
+        frame->oot_guest_frame=rumble_frame.frame;
         frame->oot_rumble_epoch=rumble_frame.epoch;
         frame->oot_rumble_native=!isSecondaryWindow && pass+1==passes;
 #endif
@@ -520,14 +540,14 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
 #ifdef ENABLE_OOT3D_PRESENTATION
         if (const auto id=OOT3D::BloomCapture::Session(); id && !isSecondaryWindow && layout.top_screen_enabled) {
             LOG_INFO(Render_Vulkan,"OoT bloom capture id={} present_frame={} slot={} phase={} fps={} source_fps={} dropped={}",
-                     id,rumble_frame.frame,oot_midpoint_presenting ? pass+1 : 0,oot_sample_present?rasterizer.OotRatePlan().phases[pass]:1.f,
+                     id,rumble_frame.frame,slot,oot_sample_present?rasterizer.OotRatePlan().phases[pass]:1.f,
                      rasterizer.OotRatePlan().fps,rasterizer.OotRatePlan().source_fps,oot_dropped_samples);
         }
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
-        if(capture_pair)CaptureMidpointFrame(frame,FileUtil::GetUserPath(FileUtil::UserPath::LogDir)+
+        if(capture_pair)CapturePresentedFrame(frame,FileUtil::GetUserPath(FileUtil::UserPath::LogDir)+
             "frame-pair-"+std::to_string(capture_at)+(pass==0?"-midpoint.ppm":"-native.ppm"));
-        if(menu_capture_pair)CaptureMidpointFrame(frame,FileUtil::GetUserPath(FileUtil::UserPath::LogDir)+
+        if(menu_capture_pair)CapturePresentedFrame(frame,FileUtil::GetUserPath(FileUtil::UserPath::LogDir)+
             "menu-pair-"+std::to_string(menu_capture_at)+(pass==0?"-midpoint.ppm":"-native.ppm"));
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
@@ -1773,7 +1793,7 @@ void RendererVulkan::RenderScreenshot() {
 }
 
 #ifdef ENABLE_MM3D_PRESENTATION
-void RendererVulkan::CaptureMidpointFrame(Frame* frame,const std::string& path) {
+void RendererVulkan::CapturePresentedFrame(Frame* frame,const std::string& path) {
     const u32 width=frame->width,height=frame->height;
     const vk::BufferCreateInfo staging_buffer_info = {
         .size = width * height * 4,
@@ -1798,8 +1818,8 @@ void RendererVulkan::CaptureMidpointFrame(Frame* frame,const std::string& path) 
     VkResult result = vmaCreateBuffer(instance.GetAllocator(), &unsafe_buffer_info,
                                       &alloc_create_info, &unsafe_buffer, &allocation, &alloc_info);
     if (result != VK_SUCCESS) [[unlikely]] {
-        LOG_CRITICAL(Render_Vulkan, "Failed allocating texture with error {}", result);
-        UNREACHABLE();
+        LOG_ERROR(Render_Vulkan, "Could not allocate capture buffer for {}: {}", path, result);
+        return;
     }
 
     vk::Buffer staging_buffer{unsafe_buffer};
@@ -1873,11 +1893,11 @@ void RendererVulkan::CaptureMidpointFrame(Frame* frame,const std::string& path) 
 
 
     vmaInvalidateAllocation(instance.GetAllocator(),allocation,0,VK_WHOLE_SIZE);
-    std::ofstream file(path,std::ios::binary);
-    file << "P6\n" << width << " " << height << "\n255\n";
     const auto* pixels=static_cast<const u8*>(alloc_info.pMappedData);
     const bool rgba=main_present_window.GetSurfaceFormat()==vk::Format::eR8G8B8A8Unorm ||
         main_present_window.GetSurfaceFormat()==vk::Format::eR8G8B8A8Srgb;
+    std::ofstream file(path,std::ios::binary);
+    file << "P6\n" << width << " " << height << "\n255\n";
     for(size_t i=0;i<size_t(width)*height;++i) {
         const char rgb[]{char(pixels[4*i+(rgba?0:2)]),char(pixels[4*i+1]),char(pixels[4*i+(rgba?2:0)])};
         file.write(rgb,3);

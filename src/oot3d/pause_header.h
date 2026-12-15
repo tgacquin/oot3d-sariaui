@@ -112,12 +112,24 @@ template<class M> bool CodeMatches(M& m) {
     return PauseMenu::CodeMatches(m);
 }
 struct Slide {
-    float progress=0;
+    float progress=0,closing_from=1;
+    bool opening=true;
+    float Visibility(float speed=1) const {
+        if(opening)return std::min(1.f,progress*speed);
+        if(closing_from<=0)return 0;
+        const float t=std::clamp(progress/closing_from,0.f,1.f);
+        return std::min(1.f,closing_from*speed)*t;
+    }
     void Advance(bool open,float seconds,float duration=Duration) {
+        if(open!=opening) {
+            if(open)progress=Visibility();
+            else closing_from=progress;
+            opening=open;
+        }
         const float step=std::clamp(seconds,0.f,.05f)/PauseMenu::TransitionSeconds(duration);
         progress=std::clamp(progress+(open?step:-step),0.f,1.f);
     }
-    float Y(float distance=Height) const {return -distance*(1-progress*progress*(3-2*progress));}
+    float Y(float distance=Height,float speed=1) const {return -distance*(1-Visibility(speed));}
 };
 inline float Travel(const PauseMenu::Layout& layout) {
     const auto& title=layout[PauseMenu::Titles];
@@ -132,12 +144,26 @@ inline float SlotsTravel(const PauseMenu::Layout& layout) {
         bottom=std::max(bottom,PauseMenu::SlotCenter(slot,layout)[1]-120+(slot==1 || slot==2?26.f:28.f)*layout.slot_content_scale);
     return std::max(0.f,138+slot_pose.y+PauseMenu::Scale*slot_pose.scale*(bottom+shadow));
 }
-inline float PanelTravel(const PauseMenu::Layout& layout,bool wide) {
+// Start the visible face of the current page at the viewport edge. The
+// larger clearance for hidden pages and shadows is only needed on exit.
+inline float OpeningPanelTravel(const PauseMenu::Layout& layout,bool wide,Interpolation::MenuPage tab) {
+    const float left=(400-(wide?240*Widescreen::Aspect:400))/2;
+    const auto& bg=layout[PauseMenu::Background];
+    float right=200+128*bg.scale+bg.x;
+    if(tab==Interpolation::MenuPage::Gear)
+        for(const auto& panel:{layout.gear_panel,layout.gear_panel_lower})
+            right=std::max(right,200+128*panel.width+panel.x);
+    return std::max(0.f,right-left);
+}
+inline float PanelTravel(const PauseMenu::Layout& layout,bool wide,
+                        Interpolation::MenuPage tab=Interpolation::MenuPage::None) {
     const auto& bg=layout[PauseMenu::Background];const auto& items=layout[PauseMenu::Items];
     const float edge=(400-(wide?240*Widescreen::Aspect:400))/2;
     const float shadow=layout.background_shadow.opacity>0?8.f*std::clamp(layout.background_shadow.width,.1f,4.f)*bg.scale:0;
     const float background_right=200+128*bg.scale+bg.x+shadow;
     const float items_right=200+PauseMenu::Scale*(-32+124*items.scale)+items.x;
+    if(tab==Interpolation::MenuPage::Items)
+        return 1+std::max({0.f,background_right-edge,items_right-edge});
     const auto& map=layout[PauseMenu::Map];
     const float map_right=200+PauseMenu::Scale*(-32+192*map.scale)+map.x;
     float gear_right=0;
@@ -173,8 +199,18 @@ inline float PanelTravel(const PauseMenu::Layout& layout,bool wide) {
         const auto& p=layout[i];const auto a=PauseMenu::Anchors[i];
         gear_overlay_right=std::max(gear_overlay_right,200+PauseMenu::Scale*(a[0]-160+100*p.scale)+p.x);
     }
+    if(tab==Interpolation::MenuPage::Gear)
+        return 1+std::max({0.f,background_right-edge,gear_right-edge,gear_overlay_right-edge});
     return std::max({0.f,background_right-edge,items_right-edge,map_right+std::max(map_shadow,extension)-edge,
         map_background_right-edge,gear_right-edge,gear_overlay_right-edge,frame_right-edge,dungeon_right-edge})+1;
+}
+inline float PanelOffset(const Slide& slide,const PauseMenu::Layout& layout,bool wide,Interpolation::MenuPage tab) {
+    const float entry=OpeningPanelTravel(layout,wide,tab);
+    if(slide.opening)return slide.Y(entry);
+    const float exit=PanelTravel(layout,wide,tab);
+    // Closing early must start at the actual on-screen position.
+    if(slide.closing_from<=0)return -exit;
+    return std::lerp(-exit,-entry*(1-slide.closing_from),slide.Visibility()/slide.closing_from);
 }
 inline float BottomTravel(const PauseMenu::Layout& layout) {
     float distance=0;
@@ -234,6 +270,7 @@ struct Hook {
     std::int64_t last_time=0;
     Slide slide;
     Interpolation::MenuPage last_tab=Interpolation::MenuPage::None;
+    unsigned map_open_sequence=PauseMenu::map_open_sequence.load();
     bool map_open_entrance=false;
     float location_entry_alpha=1;
     bool presenting=false,bottom_projection=false;
@@ -346,6 +383,13 @@ struct Hook {
         // Leaving the page cancels it for the rest of this pause session.
         if(!presenting)map_open_entrance=world_page || dungeon_page;
         if(!world_page && !dungeon_page)map_open_entrance=false;
+        const auto native_open=PauseMenu::map_open_sequence.load();
+        if(open && (world_page || dungeon_page) && native_open!=map_open_sequence) {
+            // A remembered Map can follow transient Items/Gear setup. It is
+            // still a fresh pause; the tab-switch shortcut would finish it.
+            map_open_sequence=native_open;map_open_entrance=true;
+            last_tab=Interpolation::MenuPage::Map;slide={};presenting=false;
+        }
         const auto tab=PauseMenu::PresentationPage(m);
         // Both tab controllers can be idle while the next page is being built.
         // Only count Map as a destination once its controller is active.
@@ -357,7 +401,17 @@ struct Hook {
             }
             last_tab=tab;
         }
-        last_time=time;slide.Advance(open,elapsed,layout.transition_seconds);
+        // A fast opening (42 ms in the reported profile) can finish while the
+        // HUD prepares Map or the presenter still holds the gameplay buffer.
+        // Submit the first moving pose immediately, then run its clock from
+        // the first visible map. Repeated setup updates consume no animation.
+        float step=elapsed;
+        if(open && map_open_entrance) {
+            if(!m.Read(0x506cb0+0x38).value_or(0) || Interpolation::awaiting_menu_buffer)
+                step=slide.progress>0?0.f:std::min(elapsed,1.f/60);
+            else if(!presenting)step=std::min(elapsed,1.f/60);
+        }
+        last_time=time;slide.Advance(open,step,open?layout.open_seconds:layout.transition_seconds);
         presenting=active || slide.progress>0;
         offset=slide.Y(Travel(layout));
         PauseMenu::motion_y=active?offset:0;
@@ -371,11 +425,11 @@ struct Hook {
         else if(m.Read(0x506cb0+0x38).value_or(0)!=0)PauseMenu::dungeon_exit_hold=true;
         // Map art appears at rest immediately on opening and stays there
         // through unpause. Header and location-banner motion remain independent.
-        PauseMenu::motion_x=world_page || dungeon_page?0:slide.Y(PanelTravel(layout,Widescreen::Active()));
+        PauseMenu::motion_x=world_page || dungeon_page?0:PanelOffset(slide,layout,Widescreen::Active(),tab);
         // Use the green header's exact clock and easing, without waiting for
         // model creation or starting a second timer. Late models join the
         // current phase; tab changes show the location widgets at rest.
-        const float remaining=slide.progress*slide.progress*(3-2*slide.progress);
+        const float remaining=slide.Visibility();
         if(open)location_entry_alpha=map_open_entrance?remaining:1;
         const float entered=location_entry_alpha;
         const bool map_closing=!open && (world_page || dungeon_page);
@@ -383,7 +437,7 @@ struct Hook {
         PauseMenu::world_location_y=world_page || dungeon_page?-16.f*(1-visibility):0;
         PauseMenu::world_panel_y=world_page?16.f*(1-entered)-(world_closing?16.f*(1-remaining):0):0;
         PauseMenu::world_location_alpha=world_page || dungeon_page?visibility:1;
-        PauseMenu::motion_bottom=dungeon_page?0:active?-slide.Y(BottomTravel(layout)):0;
+        PauseMenu::motion_bottom=dungeon_page?0:active?-slide.Y(BottomTravel(layout),1.15f):0;
     }
     template<class M> bool LocationVisible(M& m) const {
         return PauseMenu::MapPage(m) && (!PauseMenu::Closing(m) ||

@@ -1705,6 +1705,7 @@ void GMainWindow::ConnectWidgetEvents() {
     pause_layout.bottom_gradient_height=read_pause_float(QStringLiteral("PauseScreen/bottom_gradient/height"),pause_layout.bottom_gradient_height,1,240);
     pause_layout.bottom_gradient_opacity=read_pause_float(QStringLiteral("PauseScreen/bottom_gradient/opacity"),pause_layout.bottom_gradient_opacity,0,1);
     pause_layout.selection_grow_seconds=read_pause_float(QStringLiteral("PauseScreen/selection_grow_seconds"),0.f,0.f,1.f);
+    pause_layout.open_seconds=read_pause_float(QStringLiteral("PauseScreen/open_seconds"),OOT3D::PauseMenu::DefaultOpenSeconds,.02f,2.f);
     pause_layout.transition_seconds=read_pause_float(QStringLiteral("PauseScreen/transition_seconds"),OOT3D::PauseMenu::DefaultTransitionSeconds,.02f,2.f);
     pause_layout.slot_content_scale=read_pause_float(QStringLiteral("PauseScreen/slot_content_scale"),1.f,.25f,2.f);
     pause_layout.slot_spacing=read_pause_float(QStringLiteral("PauseScreen/slot_spacing"),1.f,.25f,2.f);
@@ -2985,6 +2986,7 @@ void GMainWindow::ConnectWidgetEvents() {
             oot_editor_config->setValue(QStringLiteral("PauseScreen/bottom_gradient/height"),layout.bottom_gradient_height);
             oot_editor_config->setValue(QStringLiteral("PauseScreen/bottom_gradient/opacity"),layout.bottom_gradient_opacity);
             oot_editor_config->setValue(QStringLiteral("PauseScreen/selection_grow_seconds"),layout.selection_grow_seconds);
+            oot_editor_config->setValue(QStringLiteral("PauseScreen/open_seconds"),layout.open_seconds);
             oot_editor_config->setValue(QStringLiteral("PauseScreen/transition_seconds"),layout.transition_seconds);
             oot_editor_config->setValue(QStringLiteral("PauseScreen/slot_content_scale"),layout.slot_content_scale);
             oot_editor_config->setValue(QStringLiteral("PauseScreen/slot_spacing"),layout.slot_spacing);

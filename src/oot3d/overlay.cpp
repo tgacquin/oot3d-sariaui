@@ -2233,10 +2233,10 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             if(ImGui::BeginTabItem("Common")) {
                                 changed |= ImGui::SliderFloat("2D selection grow duration",&layout.selection_grow_seconds,0.f,1.f,"%.3f s",ImGuiSliderFlags_AlwaysClamp);
                                 if(ImGui::IsItemHovered())ImGui::SetTooltip("Time for highlighted 2D icons on Items and Gear to grow. Zero keeps the native instant enlargement.");
-                                changed |= ImGui::SliderFloat("Slide duration",&layout.transition_seconds,.02f,2.f,"%.3f s",ImGuiSliderFlags_AlwaysClamp);
-                                if(ImGui::IsItemHovered())ImGui::SetTooltip("Time for the pause panels, banner, titles and item slots to slide in or out. Higher values are slower; their movement stays synchronized.");
+                                changed |= ImGui::SliderFloat("Opening slide duration",&layout.open_seconds,.02f,2.f,"%.3f s",ImGuiSliderFlags_AlwaysClamp);
+                                changed |= ImGui::SliderFloat("Closing slide duration",&layout.transition_seconds,.02f,2.f,"%.3f s",ImGuiSliderFlags_AlwaysClamp);
                                 if(ImGui::Button("Capture banner motion (12 seconds)"))PauseHeader::ArmDiagnostics();
-                                if(ImGui::Button("Reset slide duration")) {layout.transition_seconds=PauseMenu::DefaultTransitionSeconds;changed=true;}
+                                if(ImGui::Button("Reset slide durations")) {layout.open_seconds=PauseMenu::DefaultOpenSeconds;layout.transition_seconds=PauseMenu::DefaultTransitionSeconds;changed=true;}
                                 if(ImGui::TreeNode("Prompt defaults")) {
                                     edited|=ImGui::Checkbox("Show pause button prompts",&prompts.enabled);
                                     edited|=ImGui::DragFloat("All prompts scale",&prompts.scale,.005f,.1f,4,"%.3fx",ImGuiSliderFlags_AlwaysClamp);

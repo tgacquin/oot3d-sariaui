@@ -48,6 +48,17 @@ int main(int argc,char**argv) {
             assert(regs[15]==Sites[8].pc+4 && regs[4]==0x504a74);
         }
         SetLayout({},false);
+        // Gear entry hides overlays with a slide counter and the icon atlas
+        // with a separate -1 sentinel / one-frame delay.
+        constexpr U32 gear=0x50446c;
+        regs[4]=regs[8]=gear;hook.drawing=true;m.words[gear+0x18]=9;
+        m.words[gear+0x1c]=3;m.words[gear+0x3c]=~0u;
+        for(unsigned site:{22u,23u,24u}) {
+            hook.Handle(m,regs,site);assert(regs[0]==0);
+            hook.Handle(m,regs,site,false);assert(regs[0]==(site==24?~0u:3u));
+        }
+        m.words[gear+0x18]=1;m.words[gear+0x3c]=1;
+        hook.Handle(m,regs,24);assert(regs[0]==0 && m.words[gear+0x3c]==0);
         // Each substituted dispatch selects the verified native resting branch.
         for(U32 state=4;state<=6;++state)
             assert(m.Read(0x4453fc+state*4)!=m.Read(0x4453fc+2*4));
@@ -291,11 +302,11 @@ int main(int argc,char**argv) {
     for(const auto& site:Sites){m.words[site.pc]=site.instruction;m.words[site.pc+4]=site.following;}
     m.words[0x41ec2c]=0xe92d40f0;m.words[0x41eec8]=UI;
     m.words[UI+0x14]=0;m.words[0x50af34+0x34]=2;
-    MenuInput input;U32 buttons=4;assert(input.Filter(m,buttons,true) && buttons==0);
-    for(int i=0;i<20;++i){buttons=4;input.Filter(m,buttons,true);assert(buttons==0);}
-    assert(input.ticks==0);buttons=0;input.Filter(m,buttons,true);
-    buttons=8;assert(!input.Filter(m,buttons,true) && buttons==8);
-    buttons=4;assert(!input.Filter(m,buttons,false) && buttons==4);
+    MenuInput input;U32 buttons=4;assert(input.Filter(m,buttons,true,0) && buttons==0);
+    for(int i=0;i<20;++i){buttons=4;input.Filter(m,buttons,true,i);assert(buttons==0);}
+    assert(input.ticks==0);buttons=0;input.Filter(m,buttons,true,21);
+    buttons=8;assert(!input.Filter(m,buttons,true,21) && buttons==8);
+    buttons=4;assert(!input.Filter(m,buttons,false,22) && buttons==4);
     m.words[UI+0x14]=1;
     Hook h;std::array<U32,16> r{};r[5]=0x3fff;r[15]=Sites[0].pc+4;
     h.Handle(m,r,0);assert(h.drawing && r[15]==0x41ec2c && r[14]==Sites[1].pc);

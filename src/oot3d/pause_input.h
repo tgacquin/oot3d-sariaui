@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "oot3d/pause_menu.h"
+#include "oot3d/interpolation_state.h"
 
 namespace OOT3D::PauseMenu {
 // Use short native tab touches for Select -> last page and the non-wrapping
@@ -11,17 +12,22 @@ struct MenuInput {
     static constexpr U32 Select=4, Start=8, B=2, R=0x100, L=0x200;
     U32 previous=0,consumed=0;
     unsigned ticks=0;
+    std::uint64_t opening_frame=0;
+    bool save_press=false;
     unsigned touch_x=220;
     Target target=Target::None;
     Target last_page=Target::Items;
     bool pause_tabs=false,map_page=false;
-    void Cancel() {ticks=0;target=Target::None;}
+    bool opening_pressed=false;
+    void Cancel() {ticks=0;target=Target::None;save_press=false;}
     bool HiddenTouch(unsigned x,unsigned y) const {
         return pause_tabs && x<256 && y>=198 && y<240 &&
             (map_page || (x>=140 && x<198));
     }
-    template<class M> bool Filter(M& m,U32& buttons,bool live) {
+    template<class M> bool Filter(M& m,U32& buttons,bool live,
+                                  std::uint64_t frame=Interpolation::guest_frames.load()) {
         const U32 raw=buttons,edges=raw&~previous;previous=raw;
+        opening_pressed=false;
         pause_tabs=map_page=false;
         if(!live || !CodeMatches(m)) {Cancel();consumed=0;return false;}
         consumed&=raw;buttons&=~consumed;
@@ -42,8 +48,22 @@ struct MenuInput {
             else if(gear==2 && items==0)last_page=Target::Gear;
             else if(map_page && m.Read(0x506cb0+0x38).value_or(0)!=0)last_page=Target::Map;
         }
-        if(raw&(B|Start)) {Cancel();return false;}
-        if((target==Target::OpenLast && pause_tabs) ||
+        if(save_press && !(raw&(B|Select)) && !pause_tabs && frame-opening_frame<2) {
+            buttons|=Start;
+            return false;
+        }
+        save_press=false;
+        if(raw&(B|Start)) {
+            opening_pressed=(edges&Start) && !(raw&B) && !pause_tabs &&
+                m.Read(0x50af34+0x34).value_or(0)==2;
+            Cancel();
+            if(opening_pressed) {save_press=true;opening_frame=frame;}
+            return false;
+        }
+        // Native states 7/8/9 have accepted Items/Gear/Map touch-down.
+        // Send touch-up immediately so the game can commit the tab.
+        const auto hud_state=m.Read(0x50af34+0x34).value_or(0);
+        if((target==Target::OpenLast && (pause_tabs || (hud_state>=7 && hud_state<=9) || frame-opening_frame>=4)) ||
            (target==Target::Close && (!pause_tabs || closing)) ||
            (target==Target::Map && (!pause_tabs || map_page || gear!=0)) ||
            (target==Target::Gear && (!pause_tabs || gear!=0 || map_page)) ||
@@ -66,6 +86,8 @@ struct MenuInput {
             } else if(map_page && (raw&(L|R))==L && (edges&L)) {
                 target=Target::Items;consumed|=L;
             }
+            opening_pressed=target==Target::OpenLast;
+            if(opening_pressed)opening_frame=frame;
             if(target!=Target::None)ticks=10;
         }
         buttons&=~consumed;
@@ -75,6 +97,7 @@ struct MenuInput {
             touch_target=Target::Items;
         touch_x=touch_target==Target::Close?30:touch_target==Target::Map?170:
             touch_target==Target::Gear?100:220;
+        if(target==Target::OpenLast)return true; // Until acknowledged or four guest frames elapse.
         if(ticks) {if(--ticks==0)target=Target::None;return true;}
         return false;
     }

@@ -66,6 +66,18 @@ int main() {
         assert(hit && Near((*hit)[0]*320,c[0]) && Near((*hit)[1]*240,c[1]));
         // At fully closed, moved/scaled panels and their shadows clear the screen.
         layout[Background]={80,10,scale};layout.stack_background=true;
+        for(bool wide:{false,true}) {
+            const float left=(400-(wide?240*Widescreen::Aspect:400))/2;
+            const auto tab=Interpolation::MenuPage::Items;
+            PauseHeader::Slide slide;
+            const float right=200+128*scale+80;
+            assert(Near(right+PauseHeader::PanelOffset(slide,layout,wide,tab),left));
+            slide.progress=.125f;
+            const float visible=PauseHeader::PanelOffset(slide,layout,wide,tab);
+            assert(right+visible>left);
+            slide.Advance(false,0);
+            assert(Near(PauseHeader::PanelOffset(slide,layout,wide,tab),visible));
+        }
         const float travel=PauseHeader::PanelTravel(layout,true);
         assert(200+128*scale+80+8*scale-travel < (400-240*Widescreen::Aspect)/2);
         assert(PauseHeader::SlotsTravel(layout)>=138+layout[Slots].y+Scale*scale*(horizontal?32:120));
