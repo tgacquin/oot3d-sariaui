@@ -9,6 +9,11 @@
 
 namespace OOT3D::HUD {struct RupeeDigitOutline;}
 namespace OOT3D::HDFont {
+enum class NumberAtlas : unsigned { HUD, BossTimer };
+inline std::atomic<unsigned> custom_number_atlases{};
+inline bool CustomNumberAtlas(NumberAtlas atlas) {
+    return (custom_number_atlases.load() & (1u<<static_cast<unsigned>(atlas)))!=0;
+}
 // Four texels per native pixel, with padding for the widest allowed outline.
 struct GauntletTitle {
     static constexpr unsigned Width=512, Height=128, Scale=4, Padding=4;

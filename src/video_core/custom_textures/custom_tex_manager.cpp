@@ -3,6 +3,10 @@
 // Refer to the license.txt file included.
 
 #include <json.hpp>
+#ifdef ENABLE_OOT3D_PRESENTATION
+#include "common/cityhash.h"
+#include "oot3d/hd_rupee_font.h"
+#endif
 #include "common/file_util.h"
 #include "common/literals.h"
 #include "common/memory_detect.h"
@@ -85,7 +89,50 @@ void CustomTexManager::TickFrame() {
     }
 }
 
+#ifdef ENABLE_OOT3D_PRESENTATION
+std::array<u64,2> CustomTexManager::AtlasHashes(const SurfaceParams& params,std::span<u8> pixels,
+                                                std::vector<u8>& decoded) {
+    decoded.resize(params.width*params.height*GetFormatBytesPerPixel(params.pixel_format));
+    DecodeTexture(params,0,static_cast<u32>(pixels.size()),pixels,decoded,false);
+    return {Common::CityHash64(reinterpret_cast<const char*>(decoded.data()),decoded.size()),
+            Common::CityHash64(reinterpret_cast<const char*>(pixels.data()),pixels.size())};
+}
+
+Material* CustomTexManager::FindAtlas(const std::array<u64,2>& hashes) const {
+    const auto it=material_map.find(hashes[use_new_hash]);
+    return it!=material_map.end() && it->second->Map(MapType::Color)?it->second.get():nullptr;
+}
+
+void CustomTexManager::PrefetchAtlas(Material& material) {
+    auto expected=DecodeState::None;
+    if(material.state.compare_exchange_strong(expected,DecodeState::Pending))
+        workers->QueueWork([this,&material] {material.LoadFromDisk(flip_png_files);});
+}
+
+void CustomTexManager::RegisterNumberAtlas(unsigned atlas, const SurfaceParams& params, std::span<u8> pixels) {
+    std::vector<u8> decoded;
+    number_atlas_hashes.at(atlas)=AtlasHashes(params,pixels,decoded);
+    RefreshNumberAtlases(Settings::values.custom_textures.GetValue());
+}
+
+void CustomTexManager::RefreshNumberAtlases(bool enabled) const {
+    unsigned mask=0;
+    if(enabled)for(unsigned i=0;i<number_atlas_hashes.size();++i) {
+        const auto hash=number_atlas_hashes[i][use_new_hash];
+        const auto it=material_map.find(hash);
+        if(hash && it!=material_map.end() && it->second->Map(MapType::Color) && !it->second->IsFailed())
+            mask|=1u<<i;
+    }
+    OOT3D::HDFont::custom_number_atlases=mask;
+}
+#endif
+
 void CustomTexManager::FindCustomTextures() {
+    if(textures_loaded)return;
+    FindCustomTextures(system.Kernel().GetCurrentProcess()->codeset->program_id);
+}
+
+void CustomTexManager::FindCustomTextures(u64 title_id) {
     if (textures_loaded) {
         return;
     }
@@ -93,7 +140,6 @@ void CustomTexManager::FindCustomTextures() {
         CreateWorkers();
     }
 
-    const u64 title_id = system.Kernel().GetCurrentProcess()->codeset->program_id;
     const auto textures = GetTextures(title_id);
     if (!ReadConfig(title_id)) {
         use_new_hash = false;
@@ -299,7 +345,7 @@ Material* CustomTexManager::GetMaterial(u64 data_hash) {
 bool CustomTexManager::Decode(Material* material, std::function<bool()>&& upload) {
     if (!async_custom_loading) {
         material->LoadFromDisk(flip_png_files);
-        return upload();
+        return material->IsDecoded() && upload();
     }
     if (material->IsUnloaded()) {
         material->state = DecodeState::Pending;

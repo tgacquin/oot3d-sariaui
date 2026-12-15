@@ -39,6 +39,17 @@ public:
 
     /// Searches the load directory assigned to program_id for any custom textures and loads them
     void FindCustomTextures();
+    void FindCustomTextures(u64 title_id);
+
+#ifdef ENABLE_OOT3D_PRESENTATION
+    // Register the game's packed and legacy decoded hashes before the first HUD update.
+    static std::array<u64,2> AtlasHashes(const SurfaceParams& params, std::span<u8> pixels,
+                                              std::vector<u8>& decoded);
+    Material* FindAtlas(const std::array<u64,2>& hashes) const;
+    void PrefetchAtlas(Material& material);
+    void RegisterNumberAtlas(unsigned atlas, const SurfaceParams& params, std::span<u8> pixels);
+    void RefreshNumberAtlases(bool enabled) const;
+#endif
 
     /// Reads the pack configuration file
     bool ReadConfig(u64 title_id, bool options_only = false);
@@ -88,6 +99,9 @@ private:
     std::vector<std::unique_ptr<CustomTexture>> custom_textures;
     std::list<AsyncUpload> async_uploads;
     std::unique_ptr<Common::ThreadWorker> workers;
+#ifdef ENABLE_OOT3D_PRESENTATION
+    std::array<std::array<u64, 2>, 2> number_atlas_hashes{};
+#endif
     bool textures_loaded{false};
     bool async_custom_loading{true};
     bool skip_mipmap{false};

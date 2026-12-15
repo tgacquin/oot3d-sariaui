@@ -18,6 +18,8 @@
 #include "oot3d/loading_icon_assets.h"
 #include "oot3d/room_player_icon.h"
 #include "video_core/texture/etc1.h"
+#include "video_core/custom_textures/custom_tex_manager.h"
+#include "video_core/rasterizer_cache/surface_params.h"
 #include "common/logging/log.h"
 #include "common/cityhash.h"
 #include "core/core.h"
@@ -30,6 +32,7 @@ void Load(Core::System& system) {
     UILanguage::active=static_cast<unsigned>(Service::CFG::GetModule(system)->GetSystemLanguage());
     GraphicsMemory::live_diagnostics.Reset();
     HDFont::Reset();
+    HDFont::custom_number_atlases=0;
     HDFont::rupee_atlas.store(std::shared_ptr<const HDFont::RupeeAtlas>{});
     for(auto& atlas:HDFont::boss_timer_atlases)
         atlas.store(std::shared_ptr<const HDFont::RupeeAtlas>{});
@@ -106,11 +109,20 @@ void Load(Core::System& system) {
         LOG_WARNING(Frontend,"OoT3D HD date/time font: unsupported system font; preserving native lettering");
     const std::array<std::u16string_view,3> number_path{u"menu",menu_dir,u"num_all00.ctxb"};
     auto numbers=ReadRomFSFile(*romfs,number_path);
+    const auto register_digits=[&](HDFont::NumberAtlas atlas,unsigned width,unsigned height,
+                                   VideoCore::PixelFormat format,std::span<u8> ctxb) {
+        VideoCore::SurfaceParams params;
+        params.width=params.stride=width;params.height=height;params.pixel_format=format;params.is_tiled=true;
+        system.CustomTexManager().RegisterNumberAtlas(static_cast<unsigned>(atlas),params,ctxb.subspan(72));
+    };
+
     for(unsigned language=0;language<(program==Region::Europe?5u:3u);++language) {
         const std::array<std::u16string_view,4> path{u"misc",region,challenge_languages[language],u"challenge00.ctxb"};
         auto bytes=ReadRomFSFile(*romfs,path);
         if(auto atlas=HDFont::DecodeBossTimerAtlas(bytes,
             [](u64 value,unsigned x,unsigned y){return Pica::Texture::SampleETC1Subtile(value,x,y);})) {
+            if(language==UILanguage::Index(UILanguage::active))
+                register_digits(HDFont::NumberAtlas::BossTimer,512,256,VideoCore::PixelFormat::ETC1A4,bytes);
             atlas->hash=Common::CityHash64(reinterpret_cast<const char*>(bytes.data()+72),bytes.size()-72);
             HDFont::boss_timer_atlases[language].store(std::shared_ptr<const HDFont::RupeeAtlas>(std::move(atlas)));
         }
@@ -119,6 +131,7 @@ void Load(Core::System& system) {
     rupees->native=numbers;
     rupees->rgba=HDFont::MakeRupeeAtlas(numbers);
     if(!rupees->rgba.empty()) {
+        register_digits(HDFont::NumberAtlas::HUD,256,128,VideoCore::PixelFormat::RGBA4,numbers);
         rupees->hash=Common::CityHash64(reinterpret_cast<const char*>(numbers.data()+72),numbers.size()-72);
         HDFont::rupee_atlas.store(std::shared_ptr<const HDFont::RupeeAtlas>(std::move(rupees)));
     }

@@ -242,8 +242,12 @@ inline void ScaleAboutHearts(float& x,float& y,float pivot_x,float pivot_y,
     x+=(pivot_x+x-(12+hearts.x))*(scale-1);
     y+=(pivot_y+y-(10+hearts.y))*(scale-1);
 }
-inline Layout GetEffectiveLayout() {
+inline Layout GetEffectiveLayout(HDFont::NumberAtlas atlas=HDFont::NumberAtlas::HUD) {
     auto result=GetLayout();
+    if(HDFont::CustomNumberAtlas(atlas)) {
+        result.hd_timer_spacing=0;
+        result.hd_rupee_spacing=result.hd_ammo_spacing=result.hd_score_spacing=result.hd_skulltula_spacing=0;
+    }
     const auto personal=result.PlayerAdjustments();
     result.overall_opacity=personal.overall_opacity;
     result.minimap_opacity=personal.minimap_opacity;

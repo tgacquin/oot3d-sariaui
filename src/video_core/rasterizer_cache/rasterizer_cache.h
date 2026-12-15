@@ -122,6 +122,9 @@ void RasterizerCache<T>::TickFrame() {
         if (use_custom_textures) {
             custom_tex_manager.FindCustomTextures();
         }
+#ifdef ENABLE_OOT3D_PRESENTATION
+        custom_tex_manager.RefreshNumberAtlases(use_custom_textures);
+#endif
         UnregisterAll();
     }
 }

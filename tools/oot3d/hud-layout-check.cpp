@@ -34,6 +34,24 @@ int main(int argc,char** argv) {
     };
     std::array<U32,16> regs{};
     Layout layout{};
+    // The HUD number sheet and the localized boss clock can be replaced independently.
+    {
+        using namespace OOT3D::HDFont;
+        Layout authored{};
+        authored.hd_rupee_spacing=-2.6f;authored.hd_ammo_spacing=2;authored.hd_score_spacing=3;
+        authored.hd_skulltula_spacing=-1;authored.hd_timer_spacing=4;authored.hd_timer_text.x=7;
+        SetLayout(authored,false);
+        for(unsigned mask:{0u,1u,2u,3u,0u}) {
+            custom_number_atlases=mask;
+            const auto hud=GetEffectiveLayout();
+            assert(hud.hd_rupee_spacing==((mask&1)?0:-2.6f) && hud.hd_ammo_spacing==((mask&1)?0:2));
+            assert(hud.hd_timer_spacing==((mask&1)?0:4) && hud.hd_score_spacing==((mask&1)?0:3));
+            assert(hud.hd_skulltula_spacing==((mask&1)?0:-1) && hud.hd_timer_text.x==7);
+            assert(GetEffectiveLayout(NumberAtlas::BossTimer).hd_timer_spacing==((mask&2)?0:4));
+            assert(GetLayout().hd_rupee_spacing==-2.6f);
+        }
+        SetLayout({},false);
+    }
     RoutingState routing;
     auto apply = [&](unsigned site, const Layout& poses) { Handle(m, regs, site, poses, routing); };
     // Main atlas: only the explicitly identified quads move.

@@ -97,14 +97,19 @@ void CustomTexture::LoadDDS(std::span<const u8> input) {
 }
 
 void Material::LoadFromDisk(bool flip_png) noexcept {
-    if (IsDecoded()) {
+    std::scoped_lock lock{load_mutex};
+    if (IsDecoded() || IsFailed()) {
         return;
     }
     for (CustomTexture* const texture : textures) {
-        if (!texture || texture->IsLoaded()) {
+        if (!texture) {
             continue;
         }
         texture->LoadFromDisk(flip_png);
+        if (!texture->IsLoaded()) {
+            state = DecodeState::Failed;
+            return;
+        }
         size += texture->data.size();
         LOG_DEBUG(Render, "Loading {} map {}", MapTypeName(texture->type), texture->path);
     }
