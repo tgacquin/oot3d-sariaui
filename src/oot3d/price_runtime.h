@@ -21,10 +21,10 @@ inline unsigned RequestedFactor() {
 }
 // Keep the normal archive table intact. Append both translated variants, so
 // every textbox can select its own price version without reloading resources.
-inline bool PrepareTextVariants(std::vector<std::uint8_t>& bytes, unsigned ordinary_factor) {
+inline bool PrepareTextVariants(std::vector<std::uint8_t>& bytes, unsigned ordinary_factor,bool europe=false) {
     auto variants=std::make_shared<TextVariants>();
     auto twice=bytes,thrice=bytes;
-    if(!ApplyText(twice,2) || !ApplyText(thrice,3)) {
+    if(!ApplyText(twice,2,europe) || !ApplyText(thrice,3,europe)) {
         text_variants.store(std::shared_ptr<const TextVariants>{});return false;
     }
     using Messages::Read32;using Messages::Write32;
@@ -35,11 +35,11 @@ inline bool PrepareTextVariants(std::vector<std::uint8_t>& bytes, unsigned ordin
         for(unsigned i=0;i<count;++i) {
             const auto entry=16+i*96;
             bool changed=false;
-            for(unsigned language:{1u,5u,7u})
+            for(unsigned language:PriceSlots(europe))
                 changed|=Read32(twice,entry+16+language*8)!=Read32(bytes,entry+16+language*8);
             if(!changed)continue;
             std::vector<std::uint8_t> copy(source.begin()+entry,source.begin()+entry+96);
-            for(unsigned language:{1u,5u,7u}) {
+            for(unsigned language:PriceSlots(europe)) {
                 const auto at=16+language*8,offset=Read32(source,entry+at),size=Read32(source,entry+at+4);
                 if(offset==Read32(bytes,entry+at))continue;
                 while(result.size()%4)result.push_back(0);

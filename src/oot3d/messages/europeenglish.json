@@ -1,0 +1,749 @@
+{
+  "language": "EuropeEnglish",
+  "language_slot": 2,
+  "messages": {
+    "0002": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "0003": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "0004": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "0005": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "0008": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "0009": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "000D": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "000E": {
+      "edits": [
+        {
+          "find": "subscreen",
+          "replace": "page"
+        }
+      ]
+    },
+    "0010": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0011": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0012": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0013": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0014": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0015": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0016": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0017": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "001C": {
+      "edits": [
+        {
+          "find": "them to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "to ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "001D": {
+      "edits": [
+        {
+          "find": "them to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "to ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0026": {
+      "edits": [
+        {
+          "find": " subscreen",
+          "replace": " page"
+        },
+        {
+          "find": "\nsubscreen",
+          "replace": "\npage"
+        }
+      ]
+    },
+    "0030": {
+      "edits": [
+        {
+          "find": "Tap {24:1a} on the lower screen to open\nthe {1d:43}Items subscreen{1d:00}, and set it to\n{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Press SELECT to open Items.\nChoose an item and assign it to\n{24:1e}, {24:1f}, ZL or ZR"
+        },
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or\n{24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or\nZR"
+        }
+      ]
+    },
+    "0031": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00}, you can set\nit to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can set\nit to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "Use {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Use ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0032": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00}, you can\nset them to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset them to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "Use {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Use ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0033": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00}, you can\nset them to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset them to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nor {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nor ZR"
+        }
+      ]
+    },
+    "0034": {
+      "edits": [
+        {
+          "find": "Tap {24:1a} on the lower screen to open\nthe {1d:43}Items subscreen{1d:00}, then set them\nto {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Press SELECT to open Items.\nChoose an item and assign it to\n{24:1e}, {24:1f}, ZL or ZR"
+        },
+        {
+          "find": "\n{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "\nZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0035": {
+      "edits": [
+        {
+          "find": "to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "Use {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Use ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0036": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0037": {
+      "edits": [
+        {
+          "find": "Tap {24:1a} on the lower screen to open\nthe {1d:43}Items subscreen{1d:00}, then set it to\n{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Press SELECT to open Items.\nChoose an item and assign it to\n{24:1e}, {24:1f}, ZL or ZR"
+        },
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0038": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0039": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nor {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nor ZR"
+        }
+      ]
+    },
+    "0042": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0043": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00} you can set\nit to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00} you can set\nit to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "with {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "with ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0044": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00}, you can\nset it to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "with {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "with ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0045": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0046": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00}, you can\nset it to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": " set it to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": " set it to ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0047": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "subscreen{1d:00}, you can\nset it to an item slot and use {24:1c}, {24:1e},\n{24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to an item slot and use ZL, {24:1e},\n{24:1f} or ZR"
+        }
+      ]
+    },
+    "0048": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "subscreen{1d:00}, you can\nset it to an item slot and use {24:1c}, {24:1e}, \n{24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to an item slot and use ZL, {24:1e}, \n{24:1f} or ZR"
+        }
+      ]
+    },
+    "004A": {
+      "edits": [
+        {
+          "find": "Tap {24:16} on the lower screen to\nstart playing it!",
+          "replace": "Press {24:03} to play your ocarina."
+        }
+      ]
+    },
+    "004C": {
+      "edits": [
+        {
+          "find": "Switch to the {1d:42}Gear subscreen {1d:00}and\ntap the shield to equip it, or select\nit with {24:00} and press {24:06} to equip it",
+          "replace": "Press SELECT, then {24:0a} for Gear.\nSelect it with {24:00} and equip it\nwith {24:06}"
+        }
+      ]
+    },
+    "004D": {
+      "edits": [
+        {
+          "find": "Switch to the {1d:42}Gear subscreen{1d:00} and\ntap the shield to equip it",
+          "replace": "Press SELECT, then {24:0a} for Gear.\nSelect it with {24:00} and equip it\nwith {24:06}"
+        }
+      ]
+    },
+    "0058": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} or ZR"
+        }
+      ]
+    },
+    "005D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0066": {
+      "edits": [
+        {
+          "find": "Tap {24:1b} on the lower screen to look\nat the detailed ",
+          "replace": "Press SELECT, then {24:0b} to open the\n"
+        },
+        {
+          "find": "Tap floor numbers to select a floor\nto view",
+          "replace": "Use {24:00} to select a floor"
+        }
+      ]
+    },
+    "0069": {
+      "edits": [
+        {
+          "find": "subscreen{1d:00}, you can\nset it to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "007A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nor {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nor ZR"
+        }
+      ]
+    },
+    "0098": {
+      "edits": [
+        {
+          "find": "with {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "with ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "subscreen{1d:00}, you can\nset it to {24:1c}, {24:1e}, {24:1f} or {24:1d} and then\nuse {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to ZL, {24:1e}, {24:1f} or ZR and then\nuse ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0099": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "009A": {
+      "edits": [
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} or ZR"
+        },
+        {
+          "find": "subscreen{1d:00}, you can\nset it to an item slot and use it with\n{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "page{1d:00}, you can\nset it to an item slot and use it with\nZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "00A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d} to use",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "00A4": {
+      "edits": [
+        {
+          "find": "Tap {24:19} on the lower screen to open\nthe {1d:42}Gear subscreen{1d:00} and then tap\nthe weapon to equip it",
+          "replace": "Press SELECT, then {24:0a} for Gear.\nSelect it with {24:00} and equip it\nwith {24:06}"
+        }
+      ]
+    },
+    "00AD": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "00AE": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "00AF": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "00B1": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d} to use",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "00CB": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d} to use",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "0101": {
+      "edits": [
+        {
+          "find": " You can\nsee down below this {1d:00}web {1d:44}using {24:18}",
+          "replace": "\nClick the right stick to look\nbeneath this web"
+        }
+      ]
+    },
+    "0103": {
+      "edits": [
+        {
+          "find": "Pay attention to what the Action Icon\n{1d:00}{1d:44}says. That's the {1d:00}A Button icon{1d:44} on the\nupper screen!",
+          "replace": "The A button icon shows the\naction you can perform."
+        }
+      ]
+    },
+    "1017": {
+      "edits": [
+        {
+          "find": "{24:17}",
+          "replace": "{24:02}"
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "1025": {
+      "edits": [
+        {
+          "find": "You can aim while holding down {24:1c}, {24:1e}, {24:1f}\nor {24:1d} and shoot by releasing the button",
+          "replace": "Aim by holding ZL, {24:1e}, {24:1f}\nor ZR and release the button to shoot"
+        }
+      ]
+    },
+    "1035": {
+      "edits": [
+        {
+          "find": "Icons on right side of lower screen\nUpper screen icon",
+          "replace": "Item buttons\nAction button"
+        }
+      ]
+    },
+    "1036": {
+      "edits": [
+        {
+          "find": "The {24:1c}, {24:1e}, {24:1f} and {24:1d} icons on the lower\nscreen are your {1d:43}item slots{1d:00}",
+          "replace": "Your item buttons are {24:1e}, {24:1f}, ZL\nand ZR. ZL uses slot I and ZR\nuses slot II"
+        },
+        {
+          "find": "To use an item you've found, first tap {24:1a}\non the lower screen to open the {1d:43}Items\nsubscreen{1d:00}. Tap the item, and then tap\na slot to assign it. It's as easy as that!",
+          "replace": "Press SELECT to open Items.\nChoose an item and assign it to\n{24:1e}, {24:1f}, ZL or ZR."
+        },
+        {
+          "find": "To use the item, tap {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "Press the assigned button to use\nthe item"
+        },
+        {
+          "find": "Assign items you use often to {24:1e} or {24:1f}\nso you can use them at the press of a\nbutton. You'll find it pretty handy",
+          "replace": "Keep your favourite items ready"
+        }
+      ]
+    },
+    "1037": {
+      "edits": [
+        {
+          "find": "upper screen icon with an 'A' on it is\ncalled the {1d:41}Action Icon{1d:00}",
+          "replace": "A button icon shows the\naction you can perform"
+        }
+      ]
+    },
+    "1039": {
+      "edits": [
+        {
+          "find": "There is a {1d:41}map{1d:00} shown at the bottom left of\nthe upper screen",
+          "replace": "The minimap shows the surrounding\narea"
+        },
+        {
+          "find": "Hold {24:04} to turn off the map display. To turn\nit back on, press {24:01} in any direction",
+          "replace": "Click the left stick (L3) to hide\nor show the minimap"
+        },
+        {
+          "find": "In the middle of the lower screen is the\noverall map of your current",
+          "replace": "The Map tab shows the whole"
+        },
+        {
+          "find": "Tap {24:1b} on the lower screen to see the map\nwith area names",
+          "replace": "Press SELECT, then {24:0b} to open the\nmap. You can see the area names\nthere. Press {24:0a} to return to\nItems"
+        }
+      ]
+    },
+    "103A": {
+      "edits": [
+        {
+          "find": "Usable items can be set to {24:1c}, {24:1e}, {24:1f}\nand {24:1d}. They are used by tapping the\nassigned button or icon",
+          "replace": "Your item buttons are {24:1e}, {24:1f}, ZL\nand ZR. Press the assigned button\nto use the item"
+        },
+        {
+          "find": "If you want to change gear, tap {24:19} on the\nlower screen to open the {1d:42}Gear s{1d:00}{1d:42}ubscreen{1d:00}",
+          "replace": "Press SELECT, then {24:0a} for Gear"
+        },
+        {
+          "find": "To equip an item of gear, simply tap it",
+          "replace": "Select it with {24:00} and equip it\nwith {24:06}"
+        },
+        {
+          "find": "To assign items to your item slots, tap {24:1a}\nto open the {1d:43}Items subscreen{1d:00}. Tap the item\nyou want to assign, and then tap {24:1c}, {24:1e}, {24:1f}\nor {24:1d} to set it to that slot",
+          "replace": "Press SELECT to open Items.\nChoose an item and assign it to\n{24:1e}, {24:1f}, ZL or ZR"
+        }
+      ]
+    },
+    "103D": {
+      "edits": [
+        {
+          "find": "When you get the shield, tap {24:19} to get into\nthe {1d:42}Gear subscreen{1d:00}",
+          "replace": "Press SELECT, then {24:0a} for Gear"
+        },
+        {
+          "find": "On the {1d:42}Gear subscreen{1d:00}, tap the shield to\nequip it. You can also select it with {24:00} and\nequip it using",
+          "replace": "Select it with {24:00} and equip it\nwith"
+        }
+      ]
+    },
+    "103E": {
+      "edits": [
+        {
+          "find": "Do you want to know how to use {24:18}?\n\n",
+          "replace": "Want to know how to look around?\n"
+        }
+      ]
+    },
+    "103F": {
+      "edits": [
+        {
+          "find": "If you tap {24:18}, you can change your view",
+          "replace": "Click the right stick to look\naround"
+        },
+        {
+          "find": "Also, when {24:17} is displayed in place of {24:18},\nthat means Navi the fairy wants to talk to\nyou. Use {24:17} to listen to her!",
+          "replace": "When Navi calls, press {24:02} to\nlisten."
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "10C5": {
+      "edits": [
+        {
+          "find": "{24:16}",
+          "replace": "{24:03}"
+        }
+      ]
+    },
+    "10C7": {
+      "edits": [
+        {
+          "find": "To view the list of melodies you've learned,\nopen the {1d:44}Ocarina subscreen{1d:00} and tap the\nicon in the bottom-right corner",
+          "replace": "Press {24:03} to play your ocarina.\nPress START to see the songs you\nknow"
+        }
+      ],
+      "requires": "SongListStart"
+    },
+    "10D8": {
+      "edits": [
+        {
+          "find": "Look! Isn't this view pretty? Change\nyour viewpoint with {24:18}, so you can\nlook around the forest",
+          "replace": "Click the right stick to look\naround. Look around"
+        }
+      ]
+    },
+    "2044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "2065": {
+      "edits": [
+        {
+          "find": "The areas you have explored will be shown\non the map. Tap {24:1b} on the lower screen\nto open the {1d:41}Map subscreen{1d:00}",
+          "replace": "Press SELECT, then {24:0b} to open the\nmap"
+        }
+      ]
+    },
+    "2071": {
+      "edits": [
+        {
+          "find": "If you want to confirm its location on the\nmap, tap {24:1b} to open the {1d:41}Map subscreen{1d:00}",
+          "replace": "Press SELECT, then {24:0b} to open the\nmap"
+        }
+      ]
+    },
+    "4003": {
+      "edits": [
+        {
+          "find": "You should touch {24:1b} to look at the {1d:41}Map\nsubscreen {1d:00}sometimes",
+          "replace": "Press SELECT, then {24:0b} to open the\nmap"
+        }
+      ]
+    },
+    "406A": {
+      "edits": [
+        {
+          "find": "a bean to {24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "it to ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "5056": {
+      "edits": [
+        {
+          "find": "To get a good view, tap {24:18} and\nlook",
+          "replace": "Click the right stick to look\naround. Look"
+        }
+      ]
+    },
+    "700C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    },
+    "70A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nor {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nor ZR"
+        }
+      ]
+    },
+    "70ED": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} or {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} or ZR"
+        }
+      ]
+    }
+  }
+}

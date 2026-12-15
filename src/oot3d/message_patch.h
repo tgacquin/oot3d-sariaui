@@ -9,7 +9,7 @@
 
 namespace OOT3D::Messages {
 constexpr std::uint64_t ProgramId=0x0004000000033500ULL;
-enum class Language : unsigned {English=1,French=5,Spanish=7};
+enum class Language : unsigned {English=1,EuropeEnglish=2,German=3,EuropeFrench=4,French=5,EuropeSpanish=6,Spanish=7,Italian=8};
 enum class Dependency {None,NaviUp,SongListStart};
 struct Edit {unsigned offset,remove;std::string_view insert;};
 struct Message {
@@ -40,6 +40,11 @@ inline std::uint64_t Fingerprint(std::span<const std::uint8_t> b) {
 #include "oot3d/messages/english_patches.h"
 #include "oot3d/messages/french_patches.h"
 #include "oot3d/messages/spanish_patches.h"
+#include "oot3d/messages/europeenglish_patches.h"
+#include "oot3d/messages/europefrench_patches.h"
+#include "oot3d/messages/europespanish_patches.h"
+#include "oot3d/messages/german_patches.h"
+#include "oot3d/messages/italian_patches.h"
 
 namespace OOT3D::Messages {
 inline std::span<const Message> Catalog(Language language) {
@@ -47,6 +52,11 @@ inline std::span<const Message> Catalog(Language language) {
     case Language::English:return English;
     case Language::French:return French;
     case Language::Spanish:return Spanish;
+    case Language::EuropeEnglish:return EuropeEnglish;
+    case Language::EuropeFrench:return EuropeFrench;
+    case Language::EuropeSpanish:return EuropeSpanish;
+    case Language::German:return German;
+    case Language::Italian:return Italian;
     }
     return {};
 }
@@ -100,11 +110,13 @@ inline unsigned Apply(std::vector<std::uint8_t>& bytes,Language language=Languag
     }
     bytes.swap(patched);return targets.size();
 }
-// Install the three localized catalogs as one transaction. Language switching
+// Install the regional catalogs as one transaction. Language switching
 // then uses the appropriate native slot without touching another locale's text.
-inline unsigned ApplyAll(std::vector<std::uint8_t>& bytes) {
+inline unsigned ApplyAll(std::vector<std::uint8_t>& bytes,bool europe=false) {
+    constexpr Language usa[]{Language::English,Language::French,Language::Spanish};
+    constexpr Language pal[]{Language::EuropeEnglish,Language::EuropeFrench,Language::EuropeSpanish,Language::German,Language::Italian};
     auto patched=bytes;unsigned total=0;
-    for(auto language:{Language::English,Language::French,Language::Spanish}) {
+    for(auto language:europe?std::span<const Language>{pal}:std::span<const Language>{usa}) {
         const auto count=Apply(patched,language);
         if(!count)return 0;
         total+=count;

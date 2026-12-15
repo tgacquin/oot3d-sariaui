@@ -1,0 +1,921 @@
+{
+  "language": "EuropeFrench",
+  "language_slot": 4,
+  "messages": {
+    "0002": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "0003": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "0004": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "0005": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "0008": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "0009": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "000D": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "000E": {
+      "edits": [
+        {
+          "find": "l'écran de",
+          "replace": "la"
+        }
+      ]
+    },
+    "0010": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0011": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0012": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nou ZR"
+        }
+      ]
+    },
+    "0013": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0014": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nou ZR"
+        }
+      ]
+    },
+    "0015": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0016": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} ou ZR"
+        }
+      ]
+    },
+    "0017": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "001C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "001D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0026": {
+      "edits": [
+        {
+          "find": "sur l'{1d:42}écran",
+          "replace": "dans le {1d:42}menu"
+        },
+        {
+          "find": "l'{1d:41}écran\nde carte{1d:00}, ",
+          "replace": "la {1d:41}carte{1d:00},\n"
+        }
+      ]
+    },
+    "0030": {
+      "edits": [
+        {
+          "find": "Touchez {24:1a} sur l'écran tactile\npour ouvrir l'{1d:43}écran des objets {1d:00}et\nassignez-le à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Ouvre les objets avec SELECT.\nChoisis un objet et assigne-le à\n{24:1e}, {24:1f}, ZL ou ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} pour\nle brandir. Maintenez {24:1c}, {24:1e}, {24:1f}\nou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR pour\nle brandir. Maintenez ZL, {24:1e}, {24:1f}\nou ZR"
+        },
+        {
+          "find": "Relâchez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Relâchez ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "maintenez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "maintenez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0031": {
+      "edits": [
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "à ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}\npour le brandir. Maintenez {24:1c}, {24:1e}, {24:1f}\nou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR\npour le brandir. Maintenez ZL, {24:1e}, {24:1f}\nou ZR"
+        },
+        {
+          "find": "Relâchez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Relâchez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0032": {
+      "edits": [
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "à ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} ",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR "
+        },
+        {
+          "find": "Utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}\n",
+          "replace": "Utilisez ZL, {24:1e}, {24:1f} ou ZR\n"
+        }
+      ]
+    },
+    "0033": {
+      "edits": [
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "à ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "Utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Utilisez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0034": {
+      "edits": [
+        {
+          "find": "Touchez {24:1a} sur l'écran tactile pour\nouvrir l'{1d:43}écran des objets {1d:00}et\nassignez-les à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Ouvre les objets avec SELECT.\nChoisis un objet et assigne-le à\n{24:1e}, {24:1f}, ZL ou ZR"
+        },
+        {
+          "find": "Utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Utilisez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0035": {
+      "edits": [
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "à ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "Utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Utilisez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0036": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} puis\nvisez avec {24:00}.\nTirez en relâchant {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR puis\nvisez avec {24:00}.\nTirez en relâchant ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0037": {
+      "edits": [
+        {
+          "find": "Touchez {24:1a} sur l'écran tactile pour\nouvrir l'{1d:43}écran des objets {1d:00}et\nassignez-le à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Ouvre les objets avec SELECT.\nChoisis un objet et assigne-le à\n{24:1e}, {24:1f}, ZL ou ZR"
+        },
+        {
+          "find": "Utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "Utilisez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0038": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0039": {
+      "edits": [
+        {
+          "find": " Utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": " Utilisez ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "\nUtilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "\nUtilisez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0042": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0043": {
+      "edits": [
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "à ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "avec {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "avec ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0044": {
+      "edits": [
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "à ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "avec {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "avec ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0045": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0046": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\nou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\nou ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0047": {
+      "edits": [
+        {
+          "find": " avec {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": " avec ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}\nsur l'{1d:43}écran des objets {1d:00}et utilisez-le\navec {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR\nsur l'{1d:43}écran des objets {1d:00}et utilisez-le\navec ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0048": {
+      "edits": [
+        {
+          "find": "utilisant {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "utilisant ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "utilisez {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "utilisez ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "004A": {
+      "edits": [
+        {
+          "find": "cadeau de Saria.\nTouchez {24:16} sur l'écran tactile\npour en jouer !",
+          "replace": "souvenir de Saria.\nAppuie sur {24:03} pour jouer de\nl'ocarina."
+        }
+      ]
+    },
+    "004C": {
+      "edits": [
+        {
+          "find": "Sur l'{1d:42}écran de quête{1d:00}, touchez ce\nbouclier ou sélectionnez-le avec {24:00}\net appuyez sur {24:06} pour l'équiper",
+          "replace": "Appuie sur SELECT puis sur {24:0a} pour\nouvrir Équipement. Choisis-le\navec {24:00}, puis équipe-toi avec {24:06}"
+        }
+      ]
+    },
+    "004D": {
+      "edits": [
+        {
+          "find": "Sur l'{1d:42}écran de quête{1d:00}, touchez ce\nbouclier pour l'équiper",
+          "replace": "Appuie sur SELECT puis sur {24:0a} pour\nouvrir Équipement. Choisis-le\navec {24:00}, puis équipe-toi avec {24:06}"
+        }
+      ]
+    },
+    "0058": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "005D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0066": {
+      "edits": [
+        {
+          "find": "Touchez {24:1b} sur l'écran tactile pour\nregarder la carte en détail",
+          "replace": "Ouvre la carte avec SELECT puis\n{24:0b}"
+        },
+        {
+          "find": "Touchez le numéro de l'étage que\nvous voulez passer en revue",
+          "replace": "Choisis un étage avec {24:00}"
+        }
+      ]
+    },
+    "0069": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} sur\nl'{1d:43}écran des objets {1d:00}et utilisez {24:1c}, {24:1e},\n{24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR sur\nl'{1d:43}écran des objets {1d:00}et utilisez ZL, {24:1e},\n{24:1f} ou ZR"
+        }
+      ]
+    },
+    "007A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0098": {
+      "edits": [
+        {
+          "find": "avec {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "avec ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} sur\nl'{1d:43}écran des objets {1d:00}puis utilisez {24:1c},\n{24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR sur\nl'{1d:43}écran des objets {1d:00}puis utilisez ZL,\n{24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "0099": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "009A": {
+      "edits": [
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} ou ZR"
+        },
+        {
+          "find": "\n{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "\nZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "00A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} pour allumer",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR pour sortir"
+        }
+      ]
+    },
+    "00A4": {
+      "edits": [
+        {
+          "find": "Touchez {24:19} sur l'écran tactile pour\nouvrir l'{1d:42}écran de quête{1d:00} et touchez\ncette épée pour l'équiper",
+          "replace": "Appuie sur SELECT puis sur {24:0a} pour\nouvrir Équipement. Choisis-le\navec {24:00}, puis équipe-toi avec {24:06}"
+        }
+      ]
+    },
+    "00AD": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "00AE": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "00AF": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} ou ZR"
+        }
+      ]
+    },
+    "00B1": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} pour allumer",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR pour sortir"
+        }
+      ]
+    },
+    "00CB": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} pour allumer",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR pour sortir"
+        }
+      ]
+    },
+    "0101": {
+      "edits": [
+        {
+          "find": "Tu peux voir à travers cette{1d:00}",
+          "replace": "Appuie sur le stick droit pour"
+        },
+        {
+          "find": "toile d'araignée {1d:44}en utilisant {1d:00}{1d:44}{24:18}",
+          "replace": "regarder sous la toile"
+        }
+      ]
+    },
+    "0103": {
+      "edits": [
+        {
+          "find": "Observe bien l'icône d'action.",
+          "replace": "L'icône du bouton"
+        },
+        {
+          "find": "C'est l'{1d:00}icône située en bas",
+          "replace": "A indique"
+        },
+        {
+          "find": "à droite {1d:44}de l'écran 3D !",
+          "replace": "l'action possible."
+        }
+      ]
+    },
+    "1017": {
+      "edits": [
+        {
+          "find": "{24:17}",
+          "replace": "{24:02}"
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "1025": {
+      "edits": [
+        {
+          "find": "{24:1c}",
+          "replace": "ZL"
+        },
+        {
+          "find": "{24:1d}",
+          "replace": "ZR"
+        }
+      ]
+    },
+    "1035": {
+      "edits": [
+        {
+          "find": "{1d:42}Les icônes à droite de l'écran tactile\nL'icône en bas à droite de l'écran 3D\nNon, ça m'intéresse pas !",
+          "replace": "Boutons des objets\nBouton d'action\nRien"
+        }
+      ]
+    },
+    "1036": {
+      "edits": [
+        {
+          "find": "Tu peux {1d:43}assigner des objets{1d:00}",
+          "replace": "Tes boutons d'objets sont {24:1e}, {24:1f},"
+        },
+        {
+          "find": "à {24:1c}, {24:1e}, {24:1f} et {24:1d}, situés",
+          "replace": "ZL et ZR. ZL correspond à I et ZR"
+        },
+        {
+          "find": "droite de l'écran tactile",
+          "replace": "II"
+        },
+        {
+          "find": "Pour utiliser un nouvel objet, touche {24:1a}",
+          "replace": "Ouvre les objets avec SELECT."
+        },
+        {
+          "find": "pour ouvrir l'{1d:43}écran des objets{1d:00}.",
+          "replace": "Choisis un objet"
+        },
+        {
+          "find": "Touche ensuite l'objet, puis touche",
+          "replace": "et assigne-le à"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d} pour l'assigner",
+          "replace": "{24:1e}, {24:1f}, ZL ou ZR"
+        },
+        {
+          "find": "Pour utiliser un objet,",
+          "replace": "Utilise l'objet avec le bouton"
+        },
+        {
+          "find": "touche {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "choisi"
+        },
+        {
+          "find": "Assigne les objets les plus utiles",
+          "replace": "Garde tes objets"
+        },
+        {
+          "find": "à {24:1e} ou {24:1f} pour y accéder",
+          "replace": "préférés à"
+        },
+        {
+          "find": "directement. C'est très pratique",
+          "replace": "portée de main"
+        }
+      ]
+    },
+    "1037": {
+      "edits": [
+        {
+          "find": "située en bas à droite de",
+          "replace": "du bouton A indique"
+        },
+        {
+          "find": "l'écran 3D s'appelle l'{1d:41}icône d'action{1d:00}",
+          "replace": "l'action possible"
+        }
+      ]
+    },
+    "1039": {
+      "edits": [
+        {
+          "find": "Une {1d:41}carte{1d:00} est affichée en bas à",
+          "replace": "La mini-carte montre les"
+        },
+        {
+          "find": "gauche de l'écran 3D",
+          "replace": "alentours"
+        },
+        {
+          "find": "Maintenez {24:04} pour masquer la carte.",
+          "replace": "Appuie sur le stick gauche (L3)"
+        },
+        {
+          "find": "Appuyez sur {24:01} dans n'importe quelle",
+          "replace": "pour masquer ou afficher la"
+        },
+        {
+          "find": "direction pour l'afficher à nouveau",
+          "replace": "mini-carte"
+        },
+        {
+          "find": "Au centre de l'écran tactile se situe",
+          "replace": "L'onglet Carte montre toute la"
+        },
+        {
+          "find": "la carte générale de la région",
+          "replace": "zone"
+        },
+        {
+          "find": "Touche {24:1b} sur l'écran tactile pour",
+          "replace": "Ouvre la carte avec SELECT puis"
+        },
+        {
+          "find": "afficher les noms de lieux",
+          "replace": "{24:0b}. Tu y verras les noms des\nlieux. Reviens aux objets avec {24:0a}"
+        }
+      ]
+    },
+    "103A": {
+      "edits": [
+        {
+          "find": "Les objets assignables peuvent être",
+          "replace": "Tes boutons d'objets sont {24:1e}, {24:1f},"
+        },
+        {
+          "find": "assignés à {24:1c}, {24:1e}, {24:1f} et {24:1d}.",
+          "replace": "ZL et ZR. Utilise"
+        },
+        {
+          "find": "Pour t'en servir, utilise l'icône",
+          "replace": "l'objet avec le"
+        },
+        {
+          "find": "ou le bouton correspondant !",
+          "replace": "bouton choisi."
+        },
+        {
+          "find": "Si tu veux changer d'équipement,",
+          "replace": "Appuie sur SELECT puis"
+        },
+        {
+          "find": "touche {24:19} sur l'écran tactile",
+          "replace": "sur {24:0a} pour"
+        },
+        {
+          "find": "pour ouvrir l'{1d:42}écran de quête{1d:00}",
+          "replace": "ouvrir Équipement"
+        },
+        {
+          "find": "Pour utiliser un équipement,",
+          "replace": "Choisis-le avec {24:00}, puis"
+        },
+        {
+          "find": "touche-le tout simplement",
+          "replace": "équipe-toi avec {24:06}"
+        },
+        {
+          "find": "Pour assigner un objet, touche {24:1a} pour",
+          "replace": "Ouvre les objets avec SELECT."
+        },
+        {
+          "find": "ouvrir l'{1d:43}écran des objets{1d:00}. Touche l'objet",
+          "replace": "Choisis un objet"
+        },
+        {
+          "find": "en question, puis touche {24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "et assigne-le à"
+        },
+        {
+          "find": "pour l'assigner",
+          "replace": "{24:1e}, {24:1f}, ZL ou ZR"
+        }
+      ]
+    },
+    "103D": {
+      "edits": [
+        {
+          "find": "Une fois acheté, touche {24:19} pour ouvrir",
+          "replace": "Appuie sur SELECT puis"
+        },
+        {
+          "find": "l'{1d:42}écran de quête{1d:00}. Sur l'{1d:42}écran de quête{1d:00},",
+          "replace": "sur {24:0a} pour"
+        },
+        {
+          "find": "choisis ton bouclier en le touchant",
+          "replace": "ouvrir Équipement"
+        },
+        {
+          "find": "Tu peux aussi le sélectionner avec {24:00},",
+          "replace": "Choisis-le avec {24:00}, puis"
+        },
+        {
+          "find": "puis appuyer sur",
+          "replace": "équipe-toi avec"
+        }
+      ]
+    },
+    "103E": {
+      "edits": [
+        {
+          "find": "utiliser {24:18} ?\n\n",
+          "replace": "regarder\nautour de toi ?\n"
+        }
+      ]
+    },
+    "103F": {
+      "edits": [
+        {
+          "find": "Touche {24:18} pour changer de vue",
+          "replace": "Appuie sur le stick droit pour\nregarder autour de toi"
+        },
+        {
+          "find": "Si {24:17} est affichée à la place de {24:18},",
+          "replace": "Quand Navi"
+        },
+        {
+          "find": "ta fée a quelque chose à te dire !",
+          "replace": "t'appelle, écoute-la"
+        },
+        {
+          "find": "Touche alors {24:17} pour l'écouter !",
+          "replace": "avec {24:02}."
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "10C5": {
+      "edits": [
+        {
+          "find": "{24:16}",
+          "replace": "{24:03}"
+        }
+      ]
+    },
+    "10C7": {
+      "edits": [
+        {
+          "find": "Pour voir les mélodies que tu as",
+          "replace": "Appuie sur {24:03} pour jouer de"
+        },
+        {
+          "find": "apprises, ouvre l'{1d:44}écran de l'ocarina\n{1d:00}",
+          "replace": "l'ocarina. Appuie sur START pour\n"
+        },
+        {
+          "find": "et touche l'icône en bas à droite",
+          "replace": "voir les chants appris"
+        }
+      ],
+      "requires": "SongListStart"
+    },
+    "10D8": {
+      "edits": [
+        {
+          "find": "Tu peux changer de vue avec {24:18}",
+          "replace": "Appuie sur le stick droit pour"
+        },
+        {
+          "find": "et ainsi admirer la forêt",
+          "replace": "regarder autour de toi. Regarde\nautour de toi"
+        }
+      ]
+    },
+    "2044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "2065": {
+      "edits": [
+        {
+          "find": "affichées sur la carte. Touche {24:1b}",
+          "replace": "Ouvre la carte avec SELECT puis"
+        },
+        {
+          "find": "pour afficher l'{1d:41}écran de carte{1d:00}",
+          "replace": "{24:0b}"
+        }
+      ]
+    },
+    "2071": {
+      "edits": [
+        {
+          "find": "Pour vérifier sa position sur la",
+          "replace": "Ouvre la carte"
+        },
+        {
+          "find": "carte, touche {24:1b} pour afficher",
+          "replace": "avec SELECT puis"
+        },
+        {
+          "find": "l'{1d:41}écran de carte{1d:00}",
+          "replace": "{24:0b}"
+        }
+      ]
+    },
+    "4003": {
+      "edits": [
+        {
+          "find": "Touche {24:1b} pour consulter l'{1d:41}écran de carte{1d:00}",
+          "replace": "Ouvre la carte avec SELECT puis"
+        },
+        {
+          "find": "de temps en temps, c'est très pratique !",
+          "replace": "{24:0b}."
+        }
+      ]
+    },
+    "406A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "5056": {
+      "edits": [
+        {
+          "find": "Pour admirer les environs, touche {24:18}",
+          "replace": "Appuie sur le stick droit pour"
+        },
+        {
+          "find": "et regarde ",
+          "replace": "regarder autour de toi. Regarde\n"
+        }
+      ]
+    },
+    "700C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "70A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    },
+    "70ED": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} ou {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} ou ZR"
+        }
+      ]
+    }
+  }
+}

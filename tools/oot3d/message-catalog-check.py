@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Verify EN/FR/ES patch generation, script controls and native-font line widths.
-Usage: message-catalog-check.py us.qm ltn16.qbf patched.qm [preview.txt]
+"""Verify regional patch generation, script controls and native-font line widths.
+Usage: message-catalog-check.py original.qm ltn16.qbf patched.qm [preview.txt]
 """
 from pathlib import Path
 import json
@@ -39,13 +39,17 @@ def widths(s):
 review=['CONTROLLER TEXT: 78 controller messages each in English, French and Spanish.',
         'Labels in brackets represent native icons.\n']
 expected_changes=set()
-for language in ('english','french','spanish'):
+europe=bool(old[0x1036][2])
+languages=('europeenglish','europefrench','europespanish','german','italian') if europe else ('english','french','spanish')
+active_slots=(2,4,6,3,8) if europe else (1,5,7)
+review[0]='Controller text for '+', '.join(languages)
+for language in languages:
     catalog=json.loads((root/f'src/oot3d/messages/{language}.json').read_text())
     slot=catalog['language_slot'];compiled,_=m['compile'](original,catalog)
-    assert len(compiled)==78
+    assert len(compiled)==(76 if language=="europespanish" else 78)
     ids={entry[0] for entry in compiled}
-    if slot==1:english_ids=ids
-    else:assert ids==english_ids
+    if slot==active_slots[0]:english_ids=ids
+    else:assert ids==english_ids-({0xD,0xE} if language=="europespanish" else set())
     for mid,h,size,edits in compiled:
         source=old[mid][slot];result=bytearray();cursor=0
         for off,remove,insert in edits:
@@ -61,7 +65,7 @@ for language in ('english','french','spanish'):
         assert not re.search(r"\{24:(16|17|18|19|1a|1b|1c|1d)\}",text),(language,hex(mid))
         for old_page,new_page in zip(re.split(r'\{(?:01|08:..)\}\n?',before),re.split(r'\{(?:01|08:..)\}\n?',text)):
             assert len(new_page.splitlines())<=max(4,len(old_page.splitlines())),(language,hex(mid))
-        if slot==1:
+        if slot in (1,2):
             assert not re.search(r'\b(tap|touch|subscreen|upper.screen|lower.screen)\b',visible(text),re.I),hex(mid)
         assert new[mid][slot]==result,(language,hex(mid))
         expected_changes.add((mid,slot))
@@ -71,10 +75,10 @@ for mid,locales in old.items():
         if (mid,slot) not in expected_changes:
             assert new[mid][slot]==locales[slot],(hex(mid),slot)
         # Scan all populated messages, including IDs outside the controller catalogs.
-        if slot in (1,5,7) and new[mid][slot]:
+        if slot in active_slots and new[mid][slot]:
             text=m['decode'](new[mid][slot])
             assert not re.search(r"\{24:(16|17|18|19|1a|1b|1c|1d)\}",text),(hex(mid),slot)
             plain=' '.join(visible(text).split())
             assert not re.search(r"écran (tactile|inférieur|supérieur)|pantalla (táctil|inferior|superior)",plain,re.I),(hex(mid),slot)
 if len(sys.argv)>4:Path(sys.argv[4]).write_text('\n'.join(review))
-print('234 localized rewrites match catalogs; script controls, native-font widths, retired Navi/View references and untouched payloads verified')
+print(f'{len(expected_changes)} localized rewrites match catalogs; script controls, native-font widths, retired Navi/View references and untouched payloads verified')

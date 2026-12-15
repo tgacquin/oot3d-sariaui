@@ -1,0 +1,753 @@
+{
+  "language": "Italian",
+  "language_slot": 8,
+  "messages": {
+    "0002": {
+      "edits": [
+        {
+          "find": "allo schermo della\n",
+          "replace": "alla "
+        }
+      ]
+    },
+    "0003": {
+      "edits": [
+        {
+          "find": "nello schermo della",
+          "replace": "sulla"
+        }
+      ]
+    },
+    "0004": {
+      "edits": [
+        {
+          "find": "nello\nschermo della ",
+          "replace": "sulla\n"
+        }
+      ]
+    },
+    "0005": {
+      "edits": [
+        {
+          "find": "nello schermo\ndella",
+          "replace": "sulla"
+        }
+      ]
+    },
+    "0008": {
+      "edits": [
+        {
+          "find": "nello\nschermo della ",
+          "replace": "sulla\n"
+        }
+      ]
+    },
+    "0009": {
+      "edits": [
+        {
+          "find": "nello schermo\ndella",
+          "replace": "sulla"
+        }
+      ]
+    },
+    "000D": {
+      "edits": [
+        {
+          "find": "sullo schermo della",
+          "replace": "sulla"
+        }
+      ]
+    },
+    "000E": {
+      "edits": [
+        {
+          "find": "sullo schermo della",
+          "replace": "sulla"
+        }
+      ]
+    },
+    "0010": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o\n{24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o\nZR"
+        }
+      ]
+    },
+    "0011": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "0012": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0013": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "0014": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o\n{24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o\nZR"
+        }
+      ]
+    },
+    "0015": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0016": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "0017": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "001C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "001D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0026": {
+      "edits": [
+        {
+          "find": "{1d:42}schermo",
+          "replace": "{1d:42}menu"
+        },
+        {
+          "find": "nello {1d:41}schermo della ",
+          "replace": "sulla {1d:41}"
+        }
+      ]
+    },
+    "0030": {
+      "edits": [
+        {
+          "find": "Tocca {24:1a} per accedere allo\n{1d:43}schermo degli oggetti {1d:00}e\nassegnala a uno dei quattro\nslot oggetti: {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Premi SELECT per aprire gli\noggetti. Scegli lo strumento e\nassegnalo a {24:1e}, {24:1f}, ZL o ZR"
+        },
+        {
+          "find": "Tocca lo slot prescelto per\nestrarla e tieni lo stilo sullo\nslot per caricare un {1d:41}seme\n{1d:00}{1d:41}Deku{1d:00}. Mira ",
+          "replace": "Premi il pulsante assegnato per\nestrarla e tienilo premuto per\ncaricare un {1d:41}seme {1d:00}{1d:41}Deku{1d:00}. Mira\n"
+        },
+        {
+          "find": "Solleva lo stilo per tirare.\nPer caricare subito un seme,\ntieni lo stilo appoggiato sullo\nslot oggetti fin ",
+          "replace": "Rilascia il pulsante per tirare.\nPer caricare subito un seme,\ntieni premuto il pulsante fin\n"
+        }
+      ]
+    },
+    "0031": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "tocca lo slot\noggetti scelto. Tieni lo stilo\nsullo slot",
+          "replace": "premi il\npulsante assegnato. Tieni premuto\nil pulsante"
+        },
+        {
+          "find": "Solleva infine lo stilo\nper scoccare ",
+          "replace": "Rilascia il pulsante per scoccare\n"
+        }
+      ]
+    },
+    "0032": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "tocca\nlo slot oggetti che hai scelto.\nToccalo di nuovo per\nappoggiare la bomba a ",
+          "replace": "premi il\npulsante assegnato. Premilo di\nnuovo per appoggiare la bomba a\n"
+        },
+        {
+          "find": "\nprendine una, corri in avanti\ne tocca di nuovo lo slot oggetti",
+          "replace": " prendine\nuna, corri in avanti e premi di\nnuovo il pulsante"
+        }
+      ]
+    },
+    "0033": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Tocca lo slot per prenderne\nuna e toccalo di nuovo per\n",
+          "replace": "Premi il pulsante assegnato per\nprenderne una e premilo di nuovo\nper "
+        }
+      ]
+    },
+    "0034": {
+      "edits": [
+        {
+          "find": "Tocca {24:1a} per accedere allo\n{1d:43}schermo degli oggetti{1d:00} e\nassegnale a uno degli slot\noggetti: {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Premi SELECT per aprire gli\noggetti. Scegli lo strumento e\nassegnalo a {24:1e}, {24:1f}, ZL o ZR"
+        },
+        {
+          "find": "Tocca lo slot prescelto\nper usare una noce e\nstordire il ",
+          "replace": "Premi il pulsante assegnato per\nusare una noce e stordire il\n"
+        }
+      ]
+    },
+    "0035": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d} e\ntocca lo slot",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR e premi il\npulsante assegnato"
+        }
+      ]
+    },
+    "0036": {
+      "edits": [
+        {
+          "find": "lo stilo poggiato\nsu {24:1c}, {24:1e}, {24:1f} o {24:1d} e\nusa {24:00} ",
+          "replace": "premuto ZL, {24:1e}, {24:1f} o ZR e usa\n{24:00}\n"
+        },
+        {
+          "find": "Solleva lo stilo per lanciare\nl'arpione. Puoi usarlo per\navvicinare oggetti lontani o\nper ",
+          "replace": "Rilascia il pulsante per lanciare\nl'arpione. Puoi usarlo per\navvicinare oggetti lontani o per\n"
+        }
+      ]
+    },
+    "0037": {
+      "edits": [
+        {
+          "find": "Tocca {24:1a} per accedere allo\n{1d:43}schermo degli oggetti{1d:00} e\nassegnalo a uno degli slot\noggetti: {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Premi SELECT per aprire gli\noggetti. Scegli lo strumento e\nassegnalo a {24:1e}, {24:1f}, ZL o ZR"
+        },
+        {
+          "find": "Tocca lo slot prescelto",
+          "replace": "Premi il pulsante assegnato"
+        }
+      ]
+    },
+    "0038": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} o ZR"
+        }
+      ]
+    },
+    "0039": {
+      "edits": [
+        {
+          "find": "\nslot oggetti: {24:1c}, {24:1e}, {24:1f} o {24:1d}\ne tocca lo slot",
+          "replace": " slot\noggetti: ZL, {24:1e}, {24:1f} o ZR e premi il\npulsante assegnato"
+        },
+        {
+          "find": "tocca lo slot corrispondente",
+          "replace": "premi il pulsante assegnato"
+        }
+      ]
+    },
+    "0042": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0043": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Tocca lo slot oggetti",
+          "replace": "Premi il pulsante assegnato"
+        }
+      ]
+    },
+    "0044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Tocca lo slot scelto",
+          "replace": "Premi il pulsante assegnato"
+        }
+      ]
+    },
+    "0045": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "0046": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Tocca lo slot prescelto",
+          "replace": "Premi il pulsante assegnato"
+        }
+      ]
+    },
+    "0047": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0048": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} o {24:1d} e tocca lo slot\noggetti scelto per ",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR\ne premi il pulsante assegnato per\n"
+        }
+      ]
+    },
+    "004A": {
+      "edits": [
+        {
+          "find": "Tocca {24:16} sullo schermo\ninferiore per suonarla",
+          "replace": "Premi {24:03} per suonare l'ocarina"
+        }
+      ]
+    },
+    "004C": {
+      "edits": [
+        {
+          "find": "Accedi allo {1d:42}schermo\ndell'equipaggiamento{1d:00} e tocca\nlo scudo per equipaggiarlo",
+          "replace": "Premi SELECT e poi {24:0a} per aprire\nEquipaggiamento"
+        },
+        {
+          "find": " anche",
+          "replace": ""
+        }
+      ]
+    },
+    "004D": {
+      "edits": [
+        {
+          "find": " Vai nello {1d:42}schermo\ndell'equipaggiamento {1d:00}e\ntoccalo per usarlo",
+          "replace": "\nPremi SELECT e {24:0a} per lo scudo.\nSelezionalo e premi {24:06}"
+        }
+      ]
+    },
+    "0058": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "005D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0066": {
+      "edits": [
+        {
+          "find": " Tocca {24:1b} sullo\nschermo inferiore per\nguardare ",
+          "replace": "\nPremi SELECT e poi {24:0b} per aprire\n"
+        }
+      ]
+    },
+    "0069": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "007A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0098": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}, e tocca lo slot oggetti\nper ",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR, e\npremi il pulsante assegnato per\n"
+        }
+      ]
+    },
+    "0099": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "009A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00A4": {
+      "edits": [
+        {
+          "find": "Sul touch screen, tocca {24:19}\nper aprire lo {1d:42}schermo\ndell'equipaggiamento {1d:00}e tocca\nla spada per equipaggiarla",
+          "replace": "Premi SELECT e poi {24:0a} per aprire\nEquipaggiamento. Seleziona con {24:00}\ned equipaggia con {24:06}"
+        }
+      ]
+    },
+    "00AD": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00AE": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Tocca lo slot prescelto una\nprima volta per creare un\n{1d:42}punto ",
+          "replace": "Premi il pulsante assegnato una\nprima volta per creare un {1d:42}punto\n"
+        },
+        {
+          "find": "Toccalo nuovamente",
+          "replace": "Premilo di nuovo"
+        }
+      ]
+    },
+    "00AF": {
+      "edits": [
+        {
+          "find": "Tocca {24:1c}, {24:1e}, {24:1f} o {24:1d}.\nper usare ",
+          "replace": "Premi ZL, {24:1e}, {24:1f} o ZR. per usare\n"
+        }
+      ]
+    },
+    "00B1": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00CB": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}. Per comprare\nle bombe devi avere",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR.\nServe"
+        }
+      ]
+    },
+    "0101": {
+      "edits": [
+        {
+          "find": "Puoi vedere cosa c'è sotto questa\n{1d:00}ragnatela {1d:44}usando {24:18}",
+          "replace": "Premi lo stick destro per\nguardare sotto la ragnatela"
+        }
+      ]
+    },
+    "0103": {
+      "edits": [
+        {
+          "find": "Controlla sempre l'icona azione\nsullo schermo superiore per\nvedere la funzione del {1d:00}pulsante A{1d:44}!",
+          "replace": "L'icona del pulsante A indica\nquale azione puoi eseguire."
+        }
+      ]
+    },
+    "1017": {
+      "edits": [
+        {
+          "find": "{24:17}",
+          "replace": "{24:02}"
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "1025": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "1035": {
+      "edits": [
+        {
+          "find": "{1d:42}Sì, di quelle a destra sul touch screen\nSì, di quella sullo schermo superiore\nNo, non mi interessa",
+          "replace": "Pulsanti oggetto\nPulsante azione\nNiente"
+        }
+      ]
+    },
+    "1036": {
+      "edits": [
+        {
+          "find": "Le icone {24:1c}, {24:1e}, {24:1f} e {24:1d} che appaiono sullo\nschermo inferiore rappresentano gli slot\noggetti ai quali puoi {1d:43}assegnare {1d:00}un oggetto",
+          "replace": "I pulsanti per gli oggetti sono\n{24:1e}, {24:1f}, ZL e ZR. ZL usa lo slot I e\nZR lo slot II"
+        },
+        {
+          "find": "Tocca {24:1a} sullo schermo inferiore per\naccedere allo {1d:43}schermo degli oggetti{1d:00}",
+          "replace": "Premi SELECT per aprire gli\noggetti"
+        },
+        {
+          "find": "Tocca uno strumento e successivamente\ntocca lo slot oggetti a cui vuoi assegnare\nquell'oggetto. Facile no?",
+          "replace": "Scegli lo strumento e assegnalo a\n{24:1e}, {24:1f}, ZL o ZR."
+        },
+        {
+          "find": "Per usare quell'oggetto, ti basterà toccare\nlo slot che hai scelto in precedenza",
+          "replace": "Premi il pulsante assegnato per\nusare lo strumento"
+        },
+        {
+          "find": "Assegna gli oggetti che usi più spesso\na {24:1e} e {24:1f} così potrai utilizzarli toccando\nlo schermo o premendo il relativo pulsante.\nVedrai che comodità",
+          "replace": "Tieni a portata di mano i tuoi\nstrumenti preferiti"
+        }
+      ]
+    },
+    "1037": {
+      "edits": [
+        {
+          "find": "con la A che appare sullo\nschermo superiore si chiama {1d:41}icona azione{1d:00}",
+          "replace": "del pulsante A indica\nquale azione puoi eseguire"
+        }
+      ]
+    },
+    "1039": {
+      "edits": [
+        {
+          "find": "{1d:41}mappa{1d:00} si trova in basso a\nsinistra sullo schermo superiore.\nLa {1d:46}freccia gialla {1d:00}mostra la tua posizione\ne la direzione nella quale stai guardando",
+          "replace": "minimappa mostra i dintorni"
+        },
+        {
+          "find": "Tieni premuto {24:04} per nascondere la\nmappa. Per visualizzarla di nuovo,\npremi {24:01} in qualsiasi direzione",
+          "replace": "Premi lo stick sinistro (L3) per\nmostrare o nascondere la\nminimappa"
+        },
+        {
+          "find": "Al centro dello schermo inferiore si trova\nla mappa generale della zona in cui ti trovi",
+          "replace": "La scheda Mappa mostra l'intera\nzona"
+        },
+        {
+          "find": "Tocca {24:1b} sul touch screen per\nvedere i nomi dei luoghi visualizzati",
+          "replace": "Premi SELECT e poi {24:0b} per aprire\nla mappa. Qui trovi i nomi dei\nluoghi. Torna agli oggetti con {24:0a}"
+        }
+      ]
+    },
+    "103A": {
+      "edits": [
+        {
+          "find": "Se vuoi cambiare equipaggiamento,\ntocca {24:19} sullo schermo inferiore per\naprire lo {1d:42}schermo dell'equipaggiamento{1d:00}.\nPoi, tocca l'oggetto che vuoi attivare",
+          "replace": "Premi SELECT e poi {24:0a} per aprire\nEquipaggiamento. Seleziona con {24:00}\ned equipaggia con {24:06}"
+        },
+        {
+          "find": "Per usare un oggetto dell'inventario,\ninfine, tocca {24:1a} per accedere allo\n{1d:43}schermo degli oggetti{1d:00}",
+          "replace": "Premi SELECT per aprire gli\noggetti"
+        },
+        {
+          "find": "Tocca lo strumento che vuoi usare\ne tocca uno degli slot oggetti a\ntua disposizione, ovvero {24:1c}, {24:1e},\n{24:1f} o {24:1d}, per assegnarlo",
+          "replace": "Scegli lo strumento e assegnalo a\n{24:1e}, {24:1f}, ZL o ZR"
+        },
+        {
+          "find": "A questo punto, ti basterà toccare lo\nslot al quale hai assegnato l'oggetto o\npremere il pulsante corrispondente",
+          "replace": "Premi il pulsante assegnato per\nusare lo strumento"
+        }
+      ]
+    },
+    "103D": {
+      "edits": [
+        {
+          "find": "Una volta che ce l'hai, tocca {24:19}\nper accedere allo {1d:42}schermo\ndell'equipaggiamento{1d:00}",
+          "replace": "Premi SELECT e poi {24:0a} per aprire\nEquipaggiamento"
+        },
+        {
+          "find": "lo scudo con {24:00} e premi {24:06},\noppure toccalo semplicemente",
+          "replace": "con {24:00} ed equipaggia con\n{24:06}"
+        }
+      ]
+    },
+    "103E": {
+      "edits": [
+        {
+          "find": "si usa {24:18}?\n\n",
+          "replace": "guardarti\nintorno?\n"
+        }
+      ]
+    },
+    "103F": {
+      "edits": [
+        {
+          "find": "Tocca {24:18} per cambiare la visuale",
+          "replace": "Premi lo stick destro per\nguardarti intorno"
+        },
+        {
+          "find": "al posto di {24:18} appare {24:17},\nsignifica che Navi vuole parlare con te.\nTocca {24:17} per sentire quello che ha da dire!",
+          "replace": "Navi ti chiama, premi {24:02}\nper ascoltarla."
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "10C5": {
+      "edits": [
+        {
+          "find": "{24:16}",
+          "replace": "{24:03}"
+        }
+      ]
+    },
+    "10C7": {
+      "edits": [
+        {
+          "find": "Per vedere le melodie che hai imparato,\naccedi allo {1d:44}schermo dell'ocarina{1d:00} e\ntocca l'icona in basso a destra",
+          "replace": "Premi {24:03} per suonare l'ocarina.\nPremi START per vedere le melodie\nimparate"
+        }
+      ],
+      "requires": "SongListStart"
+    },
+    "10D8": {
+      "edits": [
+        {
+          "find": "Guarda che bella vista che c'è da\nquassù! Tocca {24:18} per cambiare la\nvisuale e guardati ",
+          "replace": "Premi lo stick destro per\nguardarti intorno. Guardati\n"
+        }
+      ]
+    },
+    "2044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "2065": {
+      "edits": [
+        {
+          "find": "Tocca {24:1b} sullo schermo inferiore per\naccedere allo {1d:41}schermo della mappa\n{1d:00}e visualizzare le aree già visitate",
+          "replace": "Premi SELECT e poi {24:0b} per aprire\nla mappa"
+        }
+      ]
+    },
+    "2071": {
+      "edits": [
+        {
+          "find": "Se vuoi verificare la posizione del lago\nsulla mappa, tocca {24:1b} per accedere\nallo {1d:41}schermo della mappa{1d:00} e visualizzare\ntutti i luoghi già visitati. Uh uuuuh!",
+          "replace": "Premi SELECT e poi {24:0b} per aprire\nla mappa."
+        }
+      ]
+    },
+    "4003": {
+      "edits": [
+        {
+          "find": "Perché non tocchi {24:1b} e dai un'occhiata\nallo {1d:41}schermo della mappa {1d:00}di tanto in tanto?",
+          "replace": "Premi SELECT e poi {24:0b} per aprire\nla mappa."
+        }
+      ]
+    },
+    "406A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "5056": {
+      "edits": [
+        {
+          "find": "Per guardarti in giro,\ntocca {24:18} e muovi",
+          "replace": "Premi lo stick destro per\nguardarti intorno. Guardati\nintorno con"
+        }
+      ]
+    },
+    "700C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "70A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "70ED": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    }
+  }
+}

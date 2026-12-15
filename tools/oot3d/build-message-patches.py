@@ -76,7 +76,8 @@ def compile(qm,catalog):
 def main():
     qm=Path(sys.argv[1]).read_bytes();catalog=json.loads(Path(sys.argv[2]).read_text())
     language=catalog['language']
-    assert catalog['language_slot']=={'English':1,'French':5,'Spanish':7}[language]
+    assert catalog['language_slot']=={'English':1,'EuropeEnglish':2,'German':3,'EuropeFrench':4,'French':5,
+                                      'EuropeSpanish':6,'Spanish':7,'Italian':8}[language]
     compiled,review=compile(qm,catalog)
     edit_prefix='' if language=='English' else language
     lines=['// SPDX-License-Identifier: GPL-2.0-or-later',

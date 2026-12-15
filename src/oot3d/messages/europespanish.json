@@ -1,0 +1,721 @@
+{
+  "language": "EuropeSpanish",
+  "language_slot": 6,
+  "messages": {
+    "0002": {
+      "edits": [
+        {
+          "find": "la pantalla del",
+          "replace": "el"
+        }
+      ]
+    },
+    "0003": {
+      "edits": [
+        {
+          "find": "la pantalla\ndel ",
+          "replace": "el\n"
+        }
+      ]
+    },
+    "0004": {
+      "edits": [
+        {
+          "find": "la pantalla del",
+          "replace": "el"
+        }
+      ]
+    },
+    "0005": {
+      "edits": [
+        {
+          "find": "la pantalla del",
+          "replace": "el"
+        }
+      ]
+    },
+    "0008": {
+      "edits": [
+        {
+          "find": "la pantalla\ndel ",
+          "replace": "el\n"
+        }
+      ]
+    },
+    "0009": {
+      "edits": [
+        {
+          "find": "la pantalla\ndel ",
+          "replace": "el\n"
+        }
+      ]
+    },
+    "0010": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0011": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0012": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0013": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0014": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0015": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0016": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0017": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "001C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "001D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0026": {
+      "edits": [
+        {
+          "find": "{1d:42}pantalla",
+          "replace": "{1d:42}página"
+        }
+      ]
+    },
+    "0030": {
+      "edits": [
+        {
+          "find": "Toca {24:1a} en la pantalla táctil\npara abrir la {1d:43}pantalla de objetos\n{1d:00}y asígnalo a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Pulsa SELECT para abrir Objetos.\nElige un objeto y asígnalo a {24:1e},\n{24:1f}, ZL o ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d} para sacarlo y\napunta con {24:00}. Vuelve a usar {24:1c}, {24:1e},\n{24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR para sacarlo y\napunta con {24:00}. Vuelve a usar ZL, {24:1e},\n{24:1f} o ZR"
+        },
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0031": {
+      "edits": [
+        {
+          "find": " a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": " a ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d} para sacarlo y\nprepararlo. Apunta con {24:00} mientras\nmantienes {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR para sacarlo y\nprepararlo. Apunta con {24:00} mientras\nmantienes ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0032": {
+      "edits": [
+        {
+          "find": " a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": " a ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Usa {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Usa ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0033": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "0034": {
+      "edits": [
+        {
+          "find": "En la {1d:43}pantalla de objetos{1d:00} puedes\nasignarlas a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Pulsa SELECT para abrir Objetos.\nElige un objeto y asígnalo a {24:1e},\n{24:1f}, ZL o ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "0035": {
+      "edits": [
+        {
+          "find": "a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "a ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "con {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "con ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0036": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0037": {
+      "edits": [
+        {
+          "find": "En la {1d:43}pantalla de objetos{1d:00} puedes\nasignarlo a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Pulsa SELECT para abrir Objetos.\nElige un objeto y asígnalo a {24:1e},\n{24:1f}, ZL o ZR"
+        },
+        {
+          "find": "con {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "con ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0038": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0039": {
+      "edits": [
+        {
+          "find": " a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": " a ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "Usa {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Usa ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0042": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0043": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0045": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0046": {
+      "edits": [
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "\n{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "\nZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0047": {
+      "edits": [
+        {
+          "find": "con {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "con ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "a ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0048": {
+      "edits": [
+        {
+          "find": "con {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "con ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "a ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "004A": {
+      "edits": [
+        {
+          "find": "Toca {24:16}\nen la pantalla táctil para usarla",
+          "replace": "Pulsa {24:03}\npara tocar la ocarina"
+        }
+      ]
+    },
+    "004C": {
+      "edits": [
+        {
+          "find": "Ve a la {1d:43}{1d:42}pantalla de equipo{1d:43} {1d:00}y tócalo\npara equiparlo o elígelo con {24:00} y\npulsa",
+          "replace": "Pulsa SELECT y luego {24:0a} para abrir\nEquipo. Elígelo con {24:00} y equípalo\ncon"
+        }
+      ]
+    },
+    "004D": {
+      "edits": [
+        {
+          "find": "Ve a la {1d:42}pantalla de equipo{1d:00} y toca\neste escudo para equiparlo",
+          "replace": "Pulsa SELECT y luego {24:0a} para abrir\nEquipo. Elígelo con {24:00} y equípalo\ncon {24:06}"
+        }
+      ]
+    },
+    "0058": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "005D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} o ZR"
+        }
+      ]
+    },
+    "0066": {
+      "edits": [
+        {
+          "find": "¡Toca {24:1b} en la pantalla táctil para\nver la {1d:41}pantalla del mapa{1d:00}!",
+          "replace": "Pulsa SELECT y luego {24:0b} para abrir\nel mapa."
+        },
+        {
+          "find": "Para ver los planos de otras plantas\nde la mazmorra, toca su número\ncorrespondiente",
+          "replace": "Elige la planta con {24:00}"
+        }
+      ]
+    },
+    "0069": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "007A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0098": {
+      "edits": [
+        {
+          "find": "con {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "con ZL, {24:1e}, {24:1f} o ZR"
+        },
+        {
+          "find": "a {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "a ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0099": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} o ZR"
+        }
+      ]
+    },
+    "009A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00A4": {
+      "edits": [
+        {
+          "find": "Toca {24:19} en la pantalla táctil para\nabrir la {1d:42}pantalla de equipo {1d:00}y\nequiparla",
+          "replace": "Pulsa SELECT y luego {24:0a} para abrir\nEquipo. Elígelo con {24:00} y equípalo\ncon {24:06}"
+        }
+      ]
+    },
+    "00AD": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00AE": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00AF": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\no {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\no ZR"
+        }
+      ]
+    },
+    "00B1": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "00CB": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "0101": {
+      "edits": [
+        {
+          "find": "Puedes ver qué hay bajo esa {1d:00}telaraña\n{1d:44}con {1d:00}{1d:44}{1d:44}{24:18}{1d:44}",
+          "replace": "Pulsa el stick derecho para\nmirar bajo la telaraña"
+        }
+      ]
+    },
+    "0103": {
+      "edits": [
+        {
+          "find": "Presta atención a lo que indica el {1d:00}{1d:44}icono de\nacción{1d:00}{1d:44}. ¡Es el {1d:00}icono del botón A{1d:44} que está\nen la pantalla superior!",
+          "replace": "El icono del botón A indica qué\nacción puedes realizar."
+        }
+      ]
+    },
+    "1017": {
+      "edits": [
+        {
+          "find": "{24:17}",
+          "replace": "{24:02}"
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "1025": {
+      "edits": [
+        {
+          "find": "Puedes apuntar mientras mantienes {24:1c}, {24:1e},\n{24:1f} o {24:1d} y para disparar solo hay que soltar",
+          "replace": "Apunta manteniendo ZL, {24:1e},\n{24:1f} o ZR y suelta para disparar"
+        }
+      ]
+    },
+    "1035": {
+      "edits": [
+        {
+          "find": "Los de la derecha de la pantalla táctil\nEl de la pantalla superior\nNo, gracias",
+          "replace": "Botones de objetos\nBotón de acción\nNada"
+        }
+      ]
+    },
+    "1036": {
+      "edits": [
+        {
+          "find": "iconos {24:1c}, {24:1e}, {24:1f} y {24:1d} son los llamados\n{1d:43}iconos de objetos{1d:00}",
+          "replace": "botones de objetos son {24:1e}, {24:1f},\nZL y ZR. ZL usa el hueco I y ZR\nel II"
+        },
+        {
+          "find": "Su funcionamiento es muy sencillo: toca {24:1a}\npara abrir la {1d:43}pantalla de objetos{1d:00}, y luego\ntoca el objeto y el icono al que lo quieres\nasignar",
+          "replace": "Pulsa SELECT para abrir Objetos.\nElige un objeto y asígnalo a {24:1e},\n{24:1f}, ZL o ZR"
+        },
+        {
+          "find": "Usa el objeto con {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Pulsa el botón asignado para usar\nel objeto"
+        },
+        {
+          "find": "Te recomiendo que asignes los objetos\nque usas más frecuentemente a {24:1e} o {24:1f}.\nDe este modo tan solo tendrás que pulsar\nun botón. ¡Ya verás qué práctico resulta",
+          "replace": "¡Ten a mano tus objetos\nfavoritos"
+        }
+      ]
+    },
+    "1037": {
+      "edits": [
+        {
+          "find": "redondo de la pantalla superior es\nel llamado {1d:41}icono de acción{1d:00}",
+          "replace": "del botón A indica qué\nacción puedes realizar"
+        }
+      ]
+    },
+    "1039": {
+      "edits": [
+        {
+          "find": "En la parte inferior izquierda de la pantalla\nsuperior verás un {1d:41}mapa{1d:00}",
+          "replace": "El minimapa muestra los\nalrededores"
+        },
+        {
+          "find": "{24:04} un instante para ocultar el mapa.\nPara que vuelva a mostrarse, pulsa {24:01} en\ncualquier dirección",
+          "replace": "el stick izquierdo (L3)\npara ocultar o mostrar el\nminimapa"
+        },
+        {
+          "find": "En la parte central de la pantalla inferior\npuedes ver el mapa general de la zona\ndonde te encuentras",
+          "replace": "La pestaña Mapa muestra toda la\nzona"
+        },
+        {
+          "find": "Toca {24:1b} en la pantalla inferior para ver el\nmapa con nombres de lugares",
+          "replace": "Pulsa SELECT y luego {24:0b} para abrir\nel mapa. Allí verás los nombres.\nVuelve a Objetos con {24:0a}"
+        }
+      ]
+    },
+    "103A": {
+      "edits": [
+        {
+          "find": "objetos de inventario se asignan a\n{24:1c}, {24:1e}, {24:1f} y {24:1d}. Si quieres utilizarlos, debes\nusar el icono o botón correspondiente",
+          "replace": "botones de objetos son {24:1e}, {24:1f},\nZL y ZR. Pulsa el botón asignado\npara usar el objeto"
+        },
+        {
+          "find": "Si quieres cambiar tu equipo, toca {24:19} en la\npantalla inferior para abrir la {1d:42}pantalla de\nequipo{1d:00}",
+          "replace": "Pulsa SELECT y luego {24:0a} para abrir\nEquipo"
+        },
+        {
+          "find": "A continuación, toca el objeto o prenda\ncon la que quieras equiparte",
+          "replace": "Elígelo con {24:00} y equípalo con {24:06}"
+        },
+        {
+          "find": "Para asignar objetos de tu inventario,\ntoca {24:1a} para abrir la {1d:43}pantalla de objetos{1d:00},\nluego toca el objeto que quieras asignar\ny finalmente toca {24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "Pulsa SELECT para abrir Objetos.\nElige un objeto y asígnalo a {24:1e},\n{24:1f}, ZL o ZR"
+        }
+      ]
+    },
+    "103D": {
+      "edits": [
+        {
+          "find": "Cuando lo tengas, toca {24:19} para abrir la\n{1d:42}pantalla de equipo{1d:00}",
+          "replace": "Pulsa SELECT y luego {24:0a} para abrir\nEquipo"
+        },
+        {
+          "find": "Una vez allí, toca el objeto con el que\nquieres equiparte. También puedes usar\n{24:00} y pulsar {24:06} para equiparte con él",
+          "replace": "Elígelo con {24:00} y equípalo con {24:06}"
+        }
+      ]
+    },
+    "103E": {
+      "edits": [
+        {
+          "find": "usar {24:18}?\n\n",
+          "replace": "mirar a tu\nalrededor?\n"
+        }
+      ]
+    },
+    "103F": {
+      "edits": [
+        {
+          "find": "Si tocas {24:18}, podrás controlar hacia dónde\ndiriges la mirada",
+          "replace": "Pulsa el stick derecho para mirar\na tu alrededor"
+        },
+        {
+          "find": "se muestra {24:17} en lugar de {24:18},\nsignifica que Navi tiene algo que decirte.\n¡Usa {24:17} para escucharla!",
+          "replace": "te llame Navi, escúchala\ncon {24:02}."
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "10C5": {
+      "edits": [
+        {
+          "find": "{24:16}",
+          "replace": "{24:03}"
+        }
+      ]
+    },
+    "10C7": {
+      "edits": [
+        {
+          "find": "Para ver las melodías que has aprendido,\nve a la {1d:44}pantalla de la ocarina{1d:00} y toca el\nicono de la esquina inferior derecha",
+          "replace": "Pulsa {24:03} para tocar la ocarina.\nPulsa START para ver tus\nmelodías"
+        },
+        {
+          "find": "Toca",
+          "replace": "Elige"
+        }
+      ],
+      "requires": "SongListStart"
+    },
+    "10D8": {
+      "edits": [
+        {
+          "find": "¿No te parece una maravilla este paisaje?\nPuedes cambiar el punto de vista con {24:18}\npara admirar el bosque",
+          "replace": "Pulsa el stick derecho para mirar\na tu alrededor. Mira a tu\nalrededor"
+        }
+      ]
+    },
+    "2044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "2065": {
+      "edits": [
+        {
+          "find": "En el mapa verás las áreas por las que ya\nhas pasado. Toca {24:1b} en la pantalla inferior\npara abrir la {1d:41}pantalla del mapa{1d:00}",
+          "replace": "Pulsa SELECT y luego {24:0b} para abrir\nel mapa"
+        }
+      ]
+    },
+    "2071": {
+      "edits": [
+        {
+          "find": "Si quieres confirmar su situación en el\nmapa, toca {24:1b} para abrir la {1d:41}pantalla del\nmapa{1d:00}",
+          "replace": "Pulsa SELECT y luego {24:0b} para abrir\nel mapa"
+        }
+      ]
+    },
+    "4003": {
+      "edits": [
+        {
+          "find": "Deberías consultar la {1d:41}pantalla del mapa\n{1d:00}de vez en cuando",
+          "replace": "Pulsa SELECT y luego {24:0b} para abrir\nel mapa"
+        }
+      ]
+    },
+    "406A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d} y plántala ",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR y plántala\n"
+        }
+      ]
+    },
+    "5056": {
+      "edits": [
+        {
+          "find": "Para admirar las vistas, toca {24:18}\ny otea",
+          "replace": "Pulsa el stick derecho para mirar\na tu alrededor. Mira a tu\nalrededor"
+        }
+      ]
+    },
+    "700C": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "70A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    },
+    "70ED": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} o {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} o ZR"
+        }
+      ]
+    }
+  }
+}

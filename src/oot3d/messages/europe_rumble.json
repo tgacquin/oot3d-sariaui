@@ -1,0 +1,128 @@
+[
+  {
+    "language": "EuropeEnglish",
+    "language_slot": 2,
+    "messages": {
+      "0068": {
+        "edits": [
+          {
+            "find": "resonates",
+            "replace": "vibrates"
+          }
+        ]
+      },
+      "076F": {
+        "edits": [
+          {
+            "find": "resonates",
+            "replace": "vibrates"
+          },
+          {
+            "find": "hear it",
+            "replace": "feel it"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "language": "EuropeFrench",
+    "language_slot": 4,
+    "messages": {
+      "0068": {
+        "edits": [
+          {
+            "find": "Ce cristal vous\nsignalera la présence\nd'objets cachés.",
+            "replace": "Ce cristal vibre près\nd'objets cachés."
+          }
+        ]
+      },
+      "076F": {
+        "edits": [
+          {
+            "find": "se manifeste aux alentours",
+            "replace": "vibre à proximité"
+          },
+          {
+            "find": "Tendez bien l'oreille !",
+            "replace": "Guettez les vibrations !"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "language": "EuropeSpanish",
+    "language_slot": 6,
+    "messages": {
+      "0068": {
+        "edits": [
+          {
+            "find": "escapará\nun ruido",
+            "replace": "saldrá\nuna vibración"
+          }
+        ]
+      },
+      "076F": {
+        "edits": [
+          {
+            "find": "emite un lastimero ruido",
+            "replace": "vibra"
+          },
+          {
+            "find": "Si lo\n{02:10}oyes",
+            "replace": "Si lo\n{02:10}sientes"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "language": "German",
+    "language_slot": 3,
+    "messages": {
+      "0068": {
+        "edits": [
+          {
+            "find": "reagiert mit seiner inneren Stimme\nauf nahe liegende... Geheimnisse!",
+            "replace": "vibriert in der Nähe\nvon Geheimnissen!"
+          }
+        ]
+      },
+      "076F": {
+        "edits": [
+          {
+            "find": "sich bemerkbar macht",
+            "replace": "vibriert"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "language": "Italian",
+    "language_slot": 8,
+    "messages": {
+      "0068": {
+        "edits": [
+          {
+            "find": "Emetterà un suono ogni volta",
+            "replace": "Vibrerà ogni volta"
+          }
+        ]
+      },
+      "076F": {
+        "edits": [
+          {
+            "find": "emette\nun suono",
+            "replace": "vibra"
+          },
+          {
+            "find": "Ascoltalo con attenzione.",
+            "replace": "Senti come vibra."
+          }
+        ]
+      }
+    }
+  }
+]

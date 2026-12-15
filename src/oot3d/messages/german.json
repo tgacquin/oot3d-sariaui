@@ -1,0 +1,781 @@
+{
+  "language": "German",
+  "language_slot": 3,
+  "messages": {
+    "0002": {
+      "edits": [
+        {
+          "find": "dem\nKarten-Bildschirm",
+          "replace": "der\nKarte"
+        }
+      ]
+    },
+    "0003": {
+      "edits": [
+        {
+          "find": "dem\nKarten-Bildschirm",
+          "replace": "der\nKarte"
+        }
+      ]
+    },
+    "0004": {
+      "edits": [
+        {
+          "find": "dem Karten-Bildschirm",
+          "replace": "der Karte"
+        }
+      ]
+    },
+    "0005": {
+      "edits": [
+        {
+          "find": "dem Karten-Bildschirm",
+          "replace": "der Karte"
+        }
+      ]
+    },
+    "0008": {
+      "edits": [
+        {
+          "find": "dem\nKarten-Bildschirm",
+          "replace": "der\nKarte"
+        }
+      ]
+    },
+    "0009": {
+      "edits": [
+        {
+          "find": "dem\nKarten-Bildschirm",
+          "replace": "der\nKarte"
+        }
+      ]
+    },
+    "000D": {
+      "edits": [
+        {
+          "find": "dem Karten-Bildschirm",
+          "replace": "der Karte"
+        }
+      ]
+    },
+    "000E": {
+      "edits": [
+        {
+          "find": "dem Karten-Bildschirm",
+          "replace": "der Karte"
+        }
+      ]
+    },
+    "0010": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0011": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0012": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0013": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0014": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0015": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0016": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0017": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "001C": {
+      "edits": [
+        {
+          "find": "Platziere sie auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Lege sie auf ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "001D": {
+      "edits": [
+        {
+          "find": "Platziere sie auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Lege sie auf ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0026": {
+      "edits": [
+        {
+          "find": "Ausrüstungsbildschirm",
+          "replace": "Ausrüstungsmenü"
+        },
+        {
+          "find": "dem {1d:41}Karten-\nBildschirm{1d:00}, ",
+          "replace": "der {1d:41}Karte{1d:00},\n"
+        }
+      ]
+    },
+    "0030": {
+      "edits": [
+        {
+          "find": "Berühre {24:1a} auf dem unterem\nBildschirm, um das {1d:46}{1d:43}Item-Menü{1d:46} {1d:00}zu\nöffnen",
+          "replace": "SELECT öffnet das Item-Menü"
+        },
+        {
+          "find": "Platziere die Schleuder dann auf\n{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Wähle das Item und weise es {24:1e}, {24:1f},\nZL oder ZR zu"
+        },
+        {
+          "find": "Verwende {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Verwende ZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d},\num sie mit einem {1d:41}Deku-Kern {1d:00}zu laden.\nZiele mit {24:00} und lass {24:1c}, {24:1e}, {24:1f} oder\n{24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR,\num sie mit einem {1d:41}Deku-Kern {1d:00}zu laden.\nZiele mit {24:00} und lass ZL, {24:1e}, {24:1f} oder\nZR"
+        },
+        {
+          "find": ", halte {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": ", halte ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0031": {
+      "edits": [
+        {
+          "find": "auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "auf ZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "Verwende {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Verwende ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0032": {
+      "edits": [
+        {
+          "find": "\n{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "\nZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0033": {
+      "edits": [
+        {
+          "find": "\n{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "\nZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": " {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": " ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0034": {
+      "edits": [
+        {
+          "find": "Berühre {24:1a} auf dem unterem\nBildschirm, um das {1d:46}{1d:43}Item-Menü{1d:46} {1d:00}zu\nöffnen",
+          "replace": "SELECT öffnet das Item-Menü"
+        },
+        {
+          "find": "Platziere die Deku-Nüsse auf {24:1c}, {24:1e},\n{24:1f} oder {24:1d}",
+          "replace": "Wähle das Item und weise es {24:1e}, {24:1f},\nZL oder ZR zu"
+        },
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0035": {
+      "edits": [
+        {
+          "find": "auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "auf ZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "Verwende {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Verwende ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0036": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d} gedrückt\nund ziele mit {24:00}. Lässt du {24:1c}, {24:1e}, {24:1f}\noder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR gedrückt\nund ziele mit {24:00}. Lässt du ZL, {24:1e}, {24:1f}\noder ZR"
+        }
+      ]
+    },
+    "0037": {
+      "edits": [
+        {
+          "find": "Berühre {24:1a} auf dem unterem\nBildschirm, um das {1d:46}{1d:43}Item-Menü{1d:46} {1d:00}zu\nöffnen",
+          "replace": "SELECT öffnet das Item-Menü"
+        },
+        {
+          "find": "Platziere ihn auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Wähle das Item und weise es {24:1e}, {24:1f},\nZL oder ZR zu"
+        },
+        {
+          "find": "{24:1c}, {24:1e},\n{24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e},\n{24:1f} oder ZR"
+        }
+      ]
+    },
+    "0038": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0039": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}\nund sieh mithilfe von {24:1c}, {24:1e}, {24:1f} oder\n{24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR\nund sieh mithilfe von ZL, {24:1e}, {24:1f} oder\nZR"
+        },
+        {
+          "find": "{1d:00}{24:1c}, {24:1e}, {24:1f} oder\n{24:1d}",
+          "replace": "{1d:00}ZL, {24:1e}, {24:1f} oder\nZR"
+        }
+      ]
+    },
+    "0042": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0043": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0044": {
+      "edits": [
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0045": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0046": {
+      "edits": [
+        {
+          "find": "\nauf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "\nauf ZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": " auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": " auf ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0047": {
+      "edits": [
+        {
+          "find": "mit {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "mit ZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} oder {24:1d} platzieren.\nVerwende {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} oder ZR platzieren.\nVerwende ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0048": {
+      "edits": [
+        {
+          "find": "sie mit\n{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "sie mit\nZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "{24:1c},\n{24:1e}, {24:1f} oder {24:1d} platzieren und mit\n{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL,\n{24:1e}, {24:1f} oder ZR platzieren und mit\nZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "004A": {
+      "edits": [
+        {
+          "find": "Berühre auf dem unteren Bildschirm\n{24:16}, um sie zum Spiel hervorzuholen",
+          "replace": "Mit {24:03} spielst du die Okarina"
+        }
+      ]
+    },
+    "004C": {
+      "edits": [
+        {
+          "find": "Berühre den Schild im {1d:42}Ausrüstungs-\nMenü, {1d:00}um ihn auszurüsten",
+          "replace": "Drücke SELECT und dann {24:0a} für die\nAusrüstung"
+        },
+        {
+          "find": "Oder wähle",
+          "replace": "Wähle"
+        }
+      ]
+    },
+    "004D": {
+      "edits": [
+        {
+          "find": "Gehe ins {1d:42}Ausrüstungs-Menü {1d:00}und\nberühre den Schild, um ihn \nauszurüsten",
+          "replace": "Drücke SELECT und dann {24:0a} für die\nAusrüstung. Wähle es mit {24:00} und\nrüste es mit {24:06} aus"
+        }
+      ]
+    },
+    "0058": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, \n{24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, \n{24:1f} oder ZR"
+        }
+      ]
+    },
+    "005D": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0066": {
+      "edits": [
+        {
+          "find": "Berühre auf dem Touchscreen {24:1b},\num eine detaillierte Karte aufzurufen!",
+          "replace": "Drücke SELECT und dann {24:0b} für die\nKarte."
+        },
+        {
+          "find": "Berühre die jeweilige Stockwerk-\nnummer,{1d:44} {1d:00}um ein Stockwerk zur\nAnsicht auszuwählen",
+          "replace": "Wähle mit {24:00} ein Stockwerk"
+        }
+      ]
+    },
+    "0069": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "007A": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0098": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f}\noder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f}\noder ZR"
+        },
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d} platzieren.\nMithilfe von {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR platzieren.\nMithilfe von ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0099": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "009A": {
+      "edits": [
+        {
+          "find": "auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "auf ZL, {24:1e}, {24:1f} oder ZR"
+        },
+        {
+          "find": "von {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "von ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "00A3": {
+      "edits": [
+        {
+          "find": "Platziere sie auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Lege sie auf ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "00A4": {
+      "edits": [
+        {
+          "find": "Berühre {24:19}, um das {1d:42}Ausrüstungs-\nMenü{1d:00} aufzurufen",
+          "replace": "Drücke SELECT und dann {24:0a} für die\nAusrüstung. Wähle es mit {24:00} und\nrüste es mit {24:06} aus"
+        }
+      ]
+    },
+    "00AD": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "00AE": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "00AF": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder\n{24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder\nZR"
+        }
+      ]
+    },
+    "00B1": {
+      "edits": [
+        {
+          "find": "Platziere sie auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Lege sie auf ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "00CB": {
+      "edits": [
+        {
+          "find": "Platziere sie auf {24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Lege sie auf ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "0101": {
+      "edits": [
+        {
+          "find": "Wenn du {1d:00}{1d:44}{24:18} drückst, dann kannst du\ndurch das {1d:00}Netz {1d:44}nach unten sehen",
+          "replace": "Drücke den rechten Stick, um\nunter das Netz zu schauen"
+        }
+      ]
+    },
+    "0103": {
+      "edits": [
+        {
+          "find": "Achte auf das {1d:00}{1d:44}Aktions-Symbol{1d:00}{1d:44}. Das ist\ndas{1d:00} Symbol des A-Knopfes {1d:44}auf dem\noberen Bildschirm!",
+          "replace": "Das Symbol der A-Taste zeigt\ndeine mögliche Aktion an."
+        }
+      ]
+    },
+    "1017": {
+      "edits": [
+        {
+          "find": "{24:17}",
+          "replace": "{24:02}"
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "1025": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "1035": {
+      "edits": [
+        {
+          "find": "Symbole unterer Bildschirm rechts\nSymbole auf dem oberen Bildschirm\nNicht nötig!",
+          "replace": "Item-Tasten\nAktionstaste\nNichts"
+        }
+      ]
+    },
+    "1036": {
+      "edits": [
+        {
+          "find": "Die Symbole {24:1c}, {24:1e}, {24:1f} und {24:1d} auf dem\nunteren Bildschirm sind deine {1d:43}Item-Felder{1d:00}",
+          "replace": "Deine Item-Tasten sind {24:1e}, {24:1f}, ZL\nund ZR. ZL nutzt Feld I und ZR\nFeld II"
+        },
+        {
+          "find": "Um ein Item zu verwenden, berühre zunächst\nauf dem unteren Bildschirm {24:1a}, um das\n{1d:43}Item-Menü{1d:00} zu öffnen",
+          "replace": "SELECT öffnet das Item-Menü"
+        },
+        {
+          "find": "Berühre nun das gewünschte Item und dann\ndas Item-Feld, auf dem du es platzieren\nwillst. Das ist doch wirklich einfach, oder?",
+          "replace": "Wähle das Item und weise es {24:1e}, {24:1f},\nZL oder ZR zu."
+        },
+        {
+          "find": "Möchtest du das Item verwenden, berühre\n{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "Drücke die zugewiesene Taste, um\ndas Item zu benutzen"
+        },
+        {
+          "find": "Items, die du sehr oft verwendest, solltest\ndu auf {24:1e} oder {24:1f} platzieren, dann kannst\ndu sie einsetzen, indem du einfach den\nentsprechenden Knopf drückst.",
+          "replace": "So hast du deine Lieblingsitems\nimmer griffbereit!"
+        }
+      ]
+    },
+    "1037": {
+      "edits": [
+        {
+          "find": "Auf dem oberen Bildschirm befindet sich\nein Symbol mit einem 'A'. Dies ist das\nso genannte {1d:41}Aktions-Symbol{1d:00}",
+          "replace": "Das Symbol der A-Taste zeigt\ndeine mögliche Aktion an"
+        }
+      ]
+    },
+    "1039": {
+      "edits": [
+        {
+          "find": "Links unten auf dem oberen Bildschirm\nbefindet sich ein {1d:41}Kartenausschnitt{1d:00}",
+          "replace": "Die Minikarte zeigt deine\nUmgebung"
+        },
+        {
+          "find": "Mithilfe von {24:04} blendest du die Karten aus.\nMöchtest du sie wieder einblenden, drücke\n{24:01} in eine beliebige Richtung",
+          "replace": "Drücke den linken Stick (L3), um\ndie Minikarte ein- oder\nauszublenden"
+        },
+        {
+          "find": "In der Mitte des unteren Bildschirms ist eine\nKarte zu sehen, die das gesamte Gebiet, in\ndem du dich befindest, zeigt",
+          "replace": "Der Kartenreiter zeigt das ganze\nGebiet"
+        },
+        {
+          "find": "Berühre auf dem unteren Bildschirm {24:1b}, um\ndie Namen der Gebiete auf der Karte\neinzublenden",
+          "replace": "Drücke SELECT und dann {24:0b} für die\nKarte. Dort siehst du die\nOrtsnamen. Mit {24:0a} geht es zurück\nzu den Items"
+        }
+      ]
+    },
+    "103A": {
+      "edits": [
+        {
+          "find": "Verwendbare Items können auf {24:1c}, {24:1e}, {24:1f}\nund {24:1d} platziert werden",
+          "replace": "Deine Item-Tasten sind {24:1e}, {24:1f}, ZL\nund ZR"
+        },
+        {
+          "find": "Du kannst sie verwenden, indem du den\nentsprechenden Knopf oder das\nentsprechende Symbol betätigst",
+          "replace": "Drücke die zugewiesene Taste, um\ndas Item zu benutzen"
+        },
+        {
+          "find": "Möchtest du deine Ausrüstung ändern,\nberühre auf dem unteren Bildschirm {24:19}, um\nden {1d:42}Ausrüstungs-Bildschirm {1d:00}aufzurufen",
+          "replace": "Drücke SELECT und dann {24:0a} für die\nAusrüstung"
+        },
+        {
+          "find": "Um ein Item auszurüsten, musst du es\neinfach berühren",
+          "replace": "Wähle es mit {24:00} und rüste es mit {24:06}\naus"
+        },
+        {
+          "find": "Möchtest du ein Item auf einem Item-Feld\nplatzieren, berühre {24:1a}, um das {1d:43}Item-Menü{1d:00}\naufzurufen",
+          "replace": "SELECT öffnet das Item-Menü"
+        },
+        {
+          "find": "Berühre dann das entsprechende Item und\nanschließend {24:1c}, {24:1e}, {24:1f} oder {24:1d}, um es auf\neinem Feld zu platzieren",
+          "replace": "Wähle das Item und weise es {24:1e}, {24:1f},\nZL oder ZR zu"
+        }
+      ]
+    },
+    "103D": {
+      "edits": [
+        {
+          "find": "Hast du den Schild erhalten, berühre {24:19}, um\ndas {1d:42}Ausrüstungs-Menü{1d:00} aufzurufen",
+          "replace": "Drücke SELECT und dann {24:0a} für die\nAusrüstung"
+        },
+        {
+          "find": "dort den Schild aus, mit dem du dich\nausrüsten willst, und berühre diesen. Du\nkannst ihn auch mithilfe von {24:00} auswählen\nund durch Drücken von {24:06} ausrüsten",
+          "replace": "es mit {24:00} und rüste es mit {24:06}\naus"
+        }
+      ]
+    },
+    "103E": {
+      "edits": [
+        {
+          "find": "man {24:18} verwendet?\n\n",
+          "replace": "du dich\numsehen kannst?\n"
+        }
+      ]
+    },
+    "103F": {
+      "edits": [
+        {
+          "find": "Drückst du {24:18}, kannst du die\nKameraperspektive verändern",
+          "replace": "Drücke den rechten Stick, um dich\numzusehen"
+        },
+        {
+          "find": "Sobald du {24:17} siehst, will dir deine Fee Navi\netwas mitteilen. Aktiviere {24:17}, um ihr\nzuzuhören!",
+          "replace": "Wenn Navi ruft, hör ihr mit {24:02} zu."
+        }
+      ],
+      "requires": "NaviUp"
+    },
+    "10C5": {
+      "edits": [
+        {
+          "find": "{24:16}",
+          "replace": "{24:03}"
+        }
+      ]
+    },
+    "10C7": {
+      "edits": [
+        {
+          "find": "Alle Lieder, die du lernst, werden dir im\n{1d:44}Status-Menü {1d:00}angezeigt. Berühre in diesem\nMenü das Symbol in der rechten unteren\nEcke",
+          "replace": "Mit {24:03} spielst du die Okarina. Mit\nSTART siehst du die erlernten\nLieder"
+        }
+      ],
+      "requires": "SongListStart"
+    },
+    "10D8": {
+      "edits": [
+        {
+          "find": "Sieh doch nur, ist die Aussicht nicht\nwunderschön? \nWechsle den Blickwinkel mit {24:18}. \nMithilfe von {24:00} kannst du dich umschauen",
+          "replace": "Drücke den rechten Stick, um dich\numzusehen. Sieh dich mit {24:00} um"
+        }
+      ]
+    },
+    "2044": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "2065": {
+      "edits": [
+        {
+          "find": "Berühre auf dem unteren Bildschirm {24:1b}, um\nden {1d:41}Karten-Bildschirm{1d:00} aufzurufen",
+          "replace": "Drücke SELECT und dann {24:0b} für die\nKarte"
+        }
+      ]
+    },
+    "2071": {
+      "edits": [
+        {
+          "find": "Willst du dir den Ort auf deiner Karte\nbetrachten, berühre {24:1b}, um den\n{1d:41}Karten-Bildschirm {1d:00}aufzurufen",
+          "replace": "Drücke SELECT und dann {24:0b} für die\nKarte"
+        }
+      ]
+    },
+    "4003": {
+      "edits": [
+        {
+          "find": "Vielleicht solltest du ab und zu auf die {1d:41}Karte\n{1d:00}schauen",
+          "replace": "Drücke SELECT und dann {24:0b} für die\nKarte"
+        }
+      ]
+    },
+    "406A": {
+      "edits": [
+        {
+          "find": "Platziere eine Wundererbse auf {24:1c}, {24:1e}, {24:1f}\noder {24:1d}",
+          "replace": "Lege eine Erbse auf ZL, {24:1e}, {24:1f}\noder ZR"
+        }
+      ]
+    },
+    "5056": {
+      "edits": [
+        {
+          "find": "Für einen guten Überblick berührst du\neinfach {24:18} und schaust",
+          "replace": "Drücke den rechten Stick, um dich\numzusehen. Sieh"
+        }
+      ]
+    },
+    "700C": {
+      "edits": [
+        {
+          "find": "etwas mit {24:1c}, {24:1e}, {24:1f}\noder {24:1d}",
+          "replace": "mit ZL, {24:1e}, {24:1f}\noder ZR"
+        }
+      ]
+    },
+    "70A3": {
+      "edits": [
+        {
+          "find": "{24:1c}, {24:1e}, {24:1f} oder {24:1d}",
+          "replace": "ZL, {24:1e}, {24:1f} oder ZR"
+        }
+      ]
+    },
+    "70ED": {
+      "edits": [
+        {
+          "find": "etwas mit {24:1c}, {24:1e}, {24:1f}\noder {24:1d}",
+          "replace": "mit ZL, {24:1e}, {24:1f}\noder ZR"
+        }
+      ]
+    }
+  }
+}
