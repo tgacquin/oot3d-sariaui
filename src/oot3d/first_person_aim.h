@@ -59,13 +59,13 @@ inline std::int64_t WallTime() {
 }
 struct Site {U32 pc,word,next;};
 enum Step : unsigned {Pitch, Yaw, GyroIdle, PitchInput, YawInput};
-constexpr std::array Sites{
-    Site{0x2c0400,0xe0000091,0xe1d414f8}, // Signed pitch step, before the native clamp.
-    Site{0x2c04d0,0xe0000091,0xe1d41bfe}, // Signed yaw step.
-    Site{0x2c0544,0x0a000071,0xe59b09c8}, // Refresh gyro origin when turning manually.
-    Site{0x2c03a4,0xed900a0b,0xe59f0338}, // VLDR s0, [pad, #0x2c].
-    Site{0x2c0490,0xed900a0a,0xe3a000c8}, // VLDR s0, [pad, #0x28].
-};
+constexpr std::array<Site,5> Sites{{
+    {0x2c0400,0xe0000091,0xe1d414f8}, // Signed pitch step, before the native clamp.
+    {0x2c04d0,0xe0000091,0xe1d41bfe}, // Signed yaw step.
+    {0x2c0544,0x0a000071,0xe59b09c8}, // Refresh gyro origin when turning manually.
+    {0x2c03a4,0xed900a0b,0xe59f0338}, // VLDR s0, [pad, #0x2c].
+    {0x2c0490,0xed900a0a,0xe3a000c8}, // VLDR s0, [pad, #0x28].
+}};
 inline U32 Instruction(U32 pc,U32 word) {
     for(unsigned i=0;i<Sites.size();++i)
         if(pc==Sites[i].pc && word==Sites[i].word)return 0xef000000|(FirstSVC+i);

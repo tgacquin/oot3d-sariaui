@@ -134,8 +134,10 @@ def instruction_sites(owner, direct, headers, guest, rewards):
                 label = loop[1]
                 addresses = table_addresses(label, header, headers)
             else:
-                value = required(r'\bSite\s+' + name + r'\s*\{\s*([\w:]+)\s*,', header)[1]
-                addresses = [resolve(value, header, headers)]
+                namespace, separator, site = name.rpartition('::')
+                site_header = headers[f'{owner}::{namespace}'] if separator else header
+                value = required(r'\bSite\s+' + re.escape(site) + r'\s*\{\s*([\w:]+)\s*,', site_header)[1]
+                addresses = [resolve(value, site_header, headers)]
         else:
             addresses = [resolve(expr, header, headers)]
         for i, address in enumerate(addresses):
