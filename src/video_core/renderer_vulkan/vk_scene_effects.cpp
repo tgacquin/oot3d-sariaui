@@ -3,6 +3,7 @@
 #include "video_core/host_shaders/full_screen_triangle_vert.h"
 #include "video_core/host_shaders/vulkan_bloom_frag.h"
 #include "video_core/host_shaders/vulkan_fxaa_frag.h"
+#include "video_core/host_shaders/vulkan_sky_bloom_frag.h"
 #include "video_core/host_shaders/vulkan_bloom_prefilter_frag.h"
 #include "video_core/renderer_vulkan/vk_descriptor_update_queue.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -12,8 +13,22 @@
 
 namespace Vulkan {
 namespace {
-constexpr std::array<vk::DescriptorSetLayoutBinding, 1> bindings{{
-    {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment}}};
+constexpr vk::Extent2D glow_size{72, 128};
+constexpr vk::Extent2D highlight_size{2 * glow_size.width, 2 * glow_size.height};
+constexpr vk::Extent2D sky_grid{2 * highlight_size.width, 2 * highlight_size.height};
+bool ValidRegion(vk::Extent2D size, vk::Rect2D region) {
+    return region.extent.width && region.extent.height && region.offset.x >= 0 && region.offset.y >= 0 &&
+           u64(region.offset.x) + region.extent.width <= size.width &&
+           u64(region.offset.y) + region.extent.height <= size.height;
+}
+std::array<float, 7> SkyParameters(vk::Rect2D region, float mode) {
+    return {float(region.extent.width), float(region.extent.height), float(region.offset.x),
+            float(region.offset.y), mode, float(sky_grid.width), float(sky_grid.height)};
+}
+constexpr std::array<vk::DescriptorSetLayoutBinding, 3> bindings{{
+    {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
+    {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
+    {2, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment}}};
 constexpr auto stages = vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment;
 constexpr auto composite_source = R"(#version 450
 layout(location=0) in vec2 uv;
@@ -24,12 +39,13 @@ void main() { color = vec4(texture(glow, uv).rgb * intensity, 0.0); }
 )";
 }
 SceneEffects::SceneEffects(const Instance& instance, Scheduler& s, RenderManager& m, DescriptorUpdateQueue& u)
-    : scheduler(s), manager(m), updates(u), device(instance.GetDevice()),
+    : instance(instance), scheduler(s), manager(m), updates(u), device(instance.GetDevice()),
       descriptors(instance, s.GetMasterSemaphore(), bindings, 32), highlights(instance, s, m), glow(instance, s, m), filtered(instance, s, m) {
-    const vk::PushConstantRange range{stages, 0, 20};
+    const vk::PushConstantRange range{stages, 0, 7 * sizeof(float)};
     layout = device.createPipelineLayoutUnique({.setLayoutCount=1, .pSetLayouts=&descriptors.Layout(),
         .pushConstantRangeCount=1, .pPushConstantRanges=&range});
     vertex = vk::UniqueShaderModule(Compile(HostShaders::FULL_SCREEN_TRIANGLE_VERT, vk::ShaderStageFlagBits::eVertex, device), device);
+    nearest = device.createSamplerUnique(vk::SamplerCreateInfo{});
     sampler = device.createSamplerUnique({.magFilter=vk::Filter::eLinear, .minFilter=vk::Filter::eLinear,
         .addressModeU=vk::SamplerAddressMode::eClampToEdge, .addressModeV=vk::SamplerAddressMode::eClampToEdge,
         .addressModeW=vk::SamplerAddressMode::eClampToEdge});
@@ -46,7 +62,8 @@ vk::Pipeline SceneEffects::Pipeline(vk::RenderPass pass, Pass effect) {
     const vk::PipelineColorBlendAttachmentState blend{.blendEnable=effect == Pass::Composite,
         .srcColorBlendFactor=vk::BlendFactor::eOneMinusDstColor,.dstColorBlendFactor=vk::BlendFactor::eOne,
         .colorBlendOp=vk::BlendOp::eAdd,.colorWriteMask=vk::ColorComponentFlagBits::eR |
-            vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB};
+            vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB |
+            (effect == Pass::Sky ? vk::ColorComponentFlags(vk::ColorComponentFlagBits::eA) : vk::ColorComponentFlags{})};
     const vk::PipelineColorBlendStateCreateInfo blending{.attachmentCount=1,.pAttachments=&blend};
     const std::array dynamic{vk::DynamicState::eViewport,vk::DynamicState::eScissor};
     const vk::PipelineDynamicStateCreateInfo dynamics{.dynamicStateCount=2,.pDynamicStates=dynamic.data()};
@@ -55,6 +72,7 @@ vk::Pipeline SceneEffects::Pipeline(vk::RenderPass pass, Pass effect) {
     std::string_view source = composite_source;
     switch (effect) {
     case Pass::Prefilter: fragment = &prefilter; source = HostShaders::VULKAN_BLOOM_PREFILTER_FRAG; break;
+    case Pass::Sky: fragment = &sky_shader; source = HostShaders::VULKAN_SKY_BLOOM_FRAG; break;
     case Pass::Blur: fragment = &blur; source = HostShaders::VULKAN_BLOOM_FRAG; break;
     case Pass::Fxaa: fragment = &fxaa; source = HostShaders::VULKAN_FXAA_FRAG; break;
     case Pass::Copy:
@@ -74,9 +92,11 @@ vk::Pipeline SceneEffects::Pipeline(vk::RenderPass pass, Pass effect) {
     return *cached;
 }
 void SceneEffects::Draw(vk::Pipeline pipeline, vk::ImageView input, vk::Rect2D region,
-                      const std::array<float,5>& parameters) {
+                      const std::array<float,7>& parameters, vk::ImageView depth, vk::ImageView sky) {
     const auto set = descriptors.Commit();
     updates.AddImageSampler(set, 0, 0, input, *sampler);
+    if (depth) updates.AddImageSampler(set, 1, 0, depth, *nearest);
+    if (sky) updates.AddImageSampler(set, 2, 0, sky, *nearest);
     scheduler.Record([pipeline,set,region,parameters,push=*layout](vk::CommandBuffer cmd) {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics,pipeline);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics,push,0,set,{});
@@ -88,20 +108,54 @@ void SceneEffects::Draw(vk::Pipeline pipeline, vk::ImageView input, vk::Rect2D r
     });
     scheduler.MakeDirty(StateFlags::Pipeline | StateFlags::DescriptorSets);
 }
-bool SceneEffects::Prepare(vk::Image image, vk::ImageView view, vk::Extent2D size, vk::Rect2D region, Options options) {
-    if (!size.width || !size.height || !region.extent.width || !region.extent.height) return false;
-    const auto pass = manager.GetRenderpass(VideoCore::PixelFormat::RGBA8, VideoCore::PixelFormat::Invalid, false);
+void SceneEffects::BeginSampling(vk::Image image, const DepthInput* depth) {
     manager.EndRendering();
-    scheduler.Record([image](vk::CommandBuffer cmd) {
-        const vk::ImageMemoryBarrier barrier{.srcAccessMask=vk::AccessFlagBits::eColorAttachmentWrite,
+    const auto depth_source = depth ? *depth : DepthInput{};
+    scheduler.Record([image, depth_source](vk::CommandBuffer cmd) {
+        vk::ImageMemoryBarrier color_barrier{.srcAccessMask=depth_source.image ? vk::AccessFlagBits::eMemoryWrite : vk::AccessFlagBits::eColorAttachmentWrite,
             .dstAccessMask=vk::AccessFlagBits::eShaderRead,.oldLayout=vk::ImageLayout::eGeneral,
             .newLayout=vk::ImageLayout::eGeneral,.srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.image=image,
             .subresourceRange={vk::ImageAspectFlagBits::eColor,0,1,0,1}};
-        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,vk::PipelineStageFlagBits::eFragmentShader,
-            {},{},{},barrier);
+        std::array barriers{color_barrier, color_barrier};
+        barriers[1].image = depth_source.image;
+        barriers[1].subresourceRange.aspectMask = depth_source.aspect;
+        cmd.pipelineBarrier(depth_source.image ? vk::PipelineStageFlagBits::eAllCommands : vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                            vk::PipelineStageFlagBits::eFragmentShader,
+                            {}, {}, {}, {depth_source.image ? 2u : 1u, barriers.data()});
     });
-    const std::array<float,5> source_rect{float(region.extent.width)/size.width,
+}
+
+SceneEffects::SkyReference SceneEffects::CaptureSky(unsigned slot, vk::Image image,
+        vk::ImageView view, vk::Extent2D size, vk::Rect2D region, DepthInput depth) {
+    if (slot >= sky_layers.size() || !ValidRegion(size, region) || !depth.view) return {};
+    const auto pass = manager.GetRenderpass(VideoCore::PixelFormat::RGBA8, VideoCore::PixelFormat::Invalid, false);
+    const auto pipe = Pipeline(pass, Pass::Sky);
+    if (!pipe) return {};
+    auto& layer = sky_layers[slot];
+    if (!layer) layer = std::make_unique<MM3D::PromptLayer>(instance, scheduler, manager);
+    const vk::Extent2D packed{2 * sky_grid.width, sky_grid.height};
+    BeginSampling(image, &depth);
+    if (!layer->Begin(packed.width, packed.height)) return {};
+    Draw(pipe, view, {{0,0},packed}, SkyParameters(region, 0), depth.view, view);
+    layer->End();
+    // The first terrain draw can immediately overwrite both sampled attachments.
+    scheduler.Record([](vk::CommandBuffer cmd) {
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eFragmentShader, vk::PipelineStageFlagBits::eAllGraphics,
+                            {}, {}, {}, {});
+    });
+    return {image, depth.image, size, region, layer->View()};
+}
+
+bool SceneEffects::Prepare(vk::Image image, vk::ImageView view, vk::Extent2D size, vk::Rect2D region,
+                               Options options, const SkyReference* sky, const DepthInput* depth) {
+    if (!ValidRegion(size, region)) return false;
+    const auto pass = manager.GetRenderpass(VideoCore::PixelFormat::RGBA8, VideoCore::PixelFormat::Invalid, false);
+    if (sky && (!sky->view || sky->color != image || sky->size != size || sky->region != region ||
+                !depth || !depth->view || depth->image != sky->depth))
+        return false;
+    BeginSampling(image, sky ? depth : nullptr);
+    const std::array<float,7> source_rect{float(region.extent.width)/size.width,
         float(region.extent.height)/size.height,float(region.offset.x)/size.width,float(region.offset.y)/size.height,0};
     if (options.fxaa) {
         const auto pipeline = Pipeline(pass, Pass::Fxaa);
@@ -111,21 +165,24 @@ bool SceneEffects::Prepare(vk::Image image, vk::ImageView view, vk::Extent2D siz
         filtered.End();
     }
     if (options.bloom > 0) {
-        constexpr vk::Extent2D glow_size{72, 128};
-        constexpr vk::Extent2D highlight_size{glow_size.width * 2, glow_size.height * 2};
-        const auto prefilter_pipeline = Pipeline(pass, Pass::Prefilter);
+        const auto prefilter_pipeline = Pipeline(pass, sky ? Pass::Sky : Pass::Prefilter);
         const auto blur_pipeline = Pipeline(pass, Pass::Blur);
         if (!prefilter_pipeline || !blur_pipeline || !highlights.Begin(highlight_size.width, highlight_size.height)) return false;
-        Draw(prefilter_pipeline, view, {{0,0},highlight_size}, source_rect);
+        if (sky) {
+            Draw(prefilter_pipeline, view, {{0,0},highlight_size}, SkyParameters(region, 1),
+                 depth->view, sky->view);
+        } else {
+            Draw(prefilter_pipeline, view, {{0,0},highlight_size}, source_rect);
+        }
         highlights.End();
         if (!glow.Begin(glow_size.width, glow_size.height)) return false;
-        Draw(blur_pipeline, highlights.View(), {{0,0},glow_size}, {1,1,0,0,0});
+        Draw(blur_pipeline, highlights.View(), {{0,0},glow_size}, {1,1,0,0,sky ? 1.f : 0.f});
         glow.End();
     }
     // Complete source sampling before its attachment is written again.
     scheduler.Record([](vk::CommandBuffer cmd) {
         cmd.pipelineBarrier(vk::PipelineStageFlagBits::eFragmentShader,
-            vk::PipelineStageFlagBits::eColorAttachmentOutput,{},{},{},{});
+            vk::PipelineStageFlagBits::eAllGraphics,{},{},{},{});
     });
     return true;
 }

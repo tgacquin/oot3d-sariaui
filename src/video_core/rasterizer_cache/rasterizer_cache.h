@@ -384,6 +384,14 @@ bool RasterizerCache<T>::AccelerateFill(const Pica::MemoryFillConfig& config) {
     return true;
 }
 
+#ifdef ENABLE_OOT3D_PRESENTATION
+template <class T>
+typename T::Surface* RasterizerCache<T>::FindCachedSurface(const SurfaceParams& params) {
+    const auto id = FindMatch<MatchFlags::Exact>(params, ScaleMatch::Exact);
+    return id ? &slot_surfaces[id] : nullptr;
+}
+#endif
+
 template <class T>
 typename T::Surface& RasterizerCache<T>::GetSurface(SurfaceId surface_id) {
     return slot_surfaces[surface_id];

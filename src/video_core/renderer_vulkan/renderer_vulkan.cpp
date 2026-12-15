@@ -8,6 +8,7 @@
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "oot3d/surface_capture.h"
+#include "oot3d/bloom_capture.h"
 #include "oot3d/widescreen.h"
 #include "oot3d/first_person_diagnostics.h"
 #include "oot3d/rumble.h"
@@ -516,6 +517,13 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
 #endif
         DrawScreens(frame, layout, flipped);
         }
+#ifdef ENABLE_OOT3D_PRESENTATION
+        if (const auto id=OOT3D::BloomCapture::Session(); id && !isSecondaryWindow && layout.top_screen_enabled) {
+            LOG_INFO(Render_Vulkan,"OoT bloom capture id={} present_frame={} slot={} phase={} fps={} source_fps={} dropped={}",
+                     id,rumble_frame.frame,oot_midpoint_presenting ? pass+1 : 0,oot_sample_present?rasterizer.OotRatePlan().phases[pass]:1.f,
+                     rasterizer.OotRatePlan().fps,rasterizer.OotRatePlan().source_fps,oot_dropped_samples);
+        }
+#endif
 #ifdef ENABLE_MM3D_PRESENTATION
         if(capture_pair)CaptureMidpointFrame(frame,FileUtil::GetUserPath(FileUtil::UserPath::LogDir)+
             "frame-pair-"+std::to_string(capture_at)+(pass==0?"-midpoint.ppm":"-native.ppm"));

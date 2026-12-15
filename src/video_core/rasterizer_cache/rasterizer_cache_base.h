@@ -95,6 +95,10 @@ public:
 
     /// Returns a reference to the surface object assigned to surface_id
     Surface& GetSurface(SurfaceId surface_id);
+#ifdef ENABLE_OOT3D_PRESENTATION
+    // The HUD can detach the world depth buffer before skyline bloom runs.
+    Surface* FindCachedSurface(const SurfaceParams& params);
+#endif
 
     /// Returns a reference to the sampler object matching the provided configuration
     Sampler& GetSampler(const Pica::TexturingRegs::TextureConfig& config, bool game_filter = false);

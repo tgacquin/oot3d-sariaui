@@ -1,4 +1,6 @@
 #ifdef ENABLE_OOT3D_PRESENTATION
+#include "oot3d/camera_transition_diagnostics.h"
+#include "oot3d/bloom_capture.h"
 #include "oot3d/menu_cursor_draw.h"
 #include "oot3d/pickup_fog.h"
 #include "oot3d/interpolation_timing.h"
@@ -814,6 +816,42 @@ void RasterizerVulkan::SetupIndexArray() {
 }
 
 #ifdef ENABLE_OOT3D_PRESENTATION
+// The five kankyo sky archives share a dome mesh. Their cloud, sun and star
+// layers have distinct position streams. Match geometry so texture packs and
+// time-of-day material changes use the same sky pass.
+bool RasterizerVulkan::OotSkyMesh(bool dome_only) {
+    const unsigned count = regs.pipeline.num_vertices;
+    if (count != 432 && (dome_only || (count != 336 && count != 312 && count != 72 && count != 672)))
+        return false;
+    const auto& attributes = regs.pipeline.vertex_attributes;
+    using Position = std::array<u32, 3>;
+    for (const auto& loader : attributes.attribute_loaders) {
+        if (!loader.component_count || loader.byte_count < sizeof(Position)) continue;
+        const unsigned attr = loader.GetComponent(0);
+        if (attr >= 12 || regs.vs.GetRegisterForAttribute(attr) != 0 ||
+            attributes.GetFormat(attr) != Pica::PipelineRegs::VertexAttributeFormat::FLOAT ||
+            attributes.GetNumElements(attr) != 3) continue;
+        const u64 address = u64(attributes.GetPhysicalBaseAddress()) + loader.data_offset;
+        if (address > UINT32_MAX) return false;
+        const auto data = memory.GetPhysicalRef(PAddr(address));
+        Position pos;
+        if (data.GetSize() < sizeof(pos)) return false;
+        std::memcpy(pos.data(), data.GetPtr(), sizeof(pos));
+        switch (count) {
+        case 432: return pos == Position{0x42c70674, 0xc29c0000, 0xc2c70674};
+        case 336: return pos == Position{0xc2e3a042, 0, 0x42e3a042} ||
+                         pos == Position{0xc2e3a042, 0xc13e0d1b, 0x42e3a042} ||
+                         pos == Position{0xc2e6b4bc, 0xc04a7ea6, 0x42e6b4bc} ||
+                         pos == Position{0xc2e6c937, 0x3dd9f341, 0x42e6c937};
+        case 312: return pos == Position{0xc2def6c9, 0xc1ed8a09, 0x42def6c9};
+        case 72:  return pos == Position{0x42cc926f, 0xc287ded3, 0xc2cc926f} ||
+                         pos == Position{0x42d1b958, 0xc2a495d0, 0xc2d1b958};
+        case 672: return pos == Position{0xc1c08be1, 0x42cd7ae1, 0x40423832};
+        }
+    }
+    return false;
+}
+
 std::optional<std::array<float,3>> RasterizerVulkan::OotSongSlide() {
     using namespace OOT3D;
     if(!OcarinaSlide::Active(Interpolation::guest_frames.load(),Interpolation::generation.load()))return {};
@@ -1738,22 +1776,56 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     if (cpu_interpolation) native_cpu_draw = upload_cpu_draw(vertex_batch);
 
 #ifdef ENABLE_OOT3D_PRESENTATION
-    // Apply scene effects at the world-to-overlay boundary. Later HUD, lettering,
-    // remote names and fades blend over the finished scene in native order.
+    // Snapshot the clear sky before terrain, then bloom its still-visible
+    // pixels after terrain and actors, while HUD lettering remains pending.
+    bool capture_sky = false;
     bool effects_boundary = false;
+    const auto backdrop_page=OOT3D::Interpolation::menu_page.load();
+    using OotPage=OOT3D::Interpolation::MenuPage;
+    const bool backdrop_menu=backdrop_page==OotPage::Items || backdrop_page==OotPage::Map ||
+        backdrop_page==OotPage::Gear || backdrop_page==OotPage::Save;
     vk::Rect2D effects_region{};
     const int bloom_intensity = OOT3D::PlayerGraphics::bloom.load() ?
         OOT3D::PlayerGraphics::bloom_intensity.load() : 0;
-    const SceneEffects::Options effects{OOT3D::PlayerGraphics::fxaa.load(),bloom_intensity/100.f};
-    if ((effects.fxaa || effects.bloom > 0) && !shadow_rendering && using_color_fb &&
-        OOT3D::Interpolation::menu_page.load() == OOT3D::Interpolation::MenuPage::None &&
+    const bool fxaa = OOT3D::PlayerGraphics::fxaa.load();
+    SceneEffects::Options effects{};
+    // Both the native and interpolated targets must compare against their own
+    // pre-terrain color and depth from this frame. FXAA works without a sky.
+    const auto process_effects = [&](unsigned slot, vk::Image image, vk::ImageView view,
+                                     vk::Extent2D size, SceneEffects::DepthInput depth,
+                                     SceneEffects::Options& options) {
+        auto& ref = oot_sky_refs[slot];
+        if (capture_sky)
+            ref = oot_scene_effects->CaptureSky(slot, image, view, size, effects_region, depth);
+        const bool visible_sky = options.bloom > 0 && ref.view && ref.color == image &&
+            ref.depth == depth.image && ref.size == size && ref.region == effects_region;
+        if (!visible_sky) options.bloom = 0;
+        const bool prepared = (options.fxaa || options.bloom > 0) && oot_scene_effects->Prepare(
+            image, view, size, effects_region, options, visible_sky ? &ref : nullptr, &depth);
+        if (const auto id = OOT3D::BloomCapture::Session())
+            LOG_INFO(Render_Vulkan, "OoT bloom capture id={} draw_frame={} slot={} sky_copy={} ref={} depth={} color_match={} depth_match={} rect_match={} boundary={} prepared={} strength={} size={}x{} rect={},{},{}x{} stick_x={} stick_y={}",
+                     id, oot_scene_effects_frame, slot, capture_sky, bool(ref.view), bool(depth.view),
+                     ref.color==image, ref.depth==depth.image, ref.region==effects_region, effects_boundary,
+                     prepared, options.bloom, size.width, size.height, effects_region.offset.x, effects_region.offset.y,
+                     effects_region.extent.width, effects_region.extent.height, OOT3D::OrbitCamera::stick_x.load(),
+                     OOT3D::OrbitCamera::stick_y.load());
+        return prepared;
+    };
+    if (!shadow_rendering && using_color_fb && (backdrop_page==OotPage::None || backdrop_menu) &&
         OOT3D::Widescreen::IsTopViewport(oot_viewport.GetWidth(), oot_viewport.GetHeight())) {
         using namespace OOT3D::Interpolation;
         const auto frame = guest_frames.load();
         if (oot_scene_effects_frame != frame) {
+            if (const auto id = OOT3D::BloomCapture::Session(); id && oot_scene_effects_frame!=~u64{})
+                LOG_INFO(Render_Vulkan, "OoT bloom capture id={} draw_frame={} sky_target={:08x} world_target={:08x} boundary={} configured_intensity={} fxaa={}",
+                         id, oot_scene_effects_frame, oot_sky_target, oot_scene_effects_target, oot_scene_effects_applied, bloom_intensity, fxaa);
             oot_scene_effects_frame = frame;
             oot_scene_effects_target = 0;
             oot_scene_effects_applied = false;
+            oot_sky_target = 0;
+            oot_sky_finished = false;
+            oot_sky_depth.reset();
+            oot_sky_refs = {};
         }
         if (!oot_scene_effects_applied && framebuffer->color_level == 0) {
             const auto address = regs.framebuffer.framebuffer.GetColorBufferPhysicalAddress();
@@ -1763,18 +1835,79 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                     projection[row][col] = pica.vs_setup.uniforms.f[row][col].ToFloat32();
             const bool world = pica.vs_setup.GetProgramCodeHash() == ModelShader &&
                 pica.vs_setup.GetSwizzleDataHash() == ModelSwizzle && WorldProjection(projection,CameraSnapshot());
-            if (world && using_depth_fb && write_depth_fb) oot_scene_effects_target = address;
+            if (!backdrop_menu && bloom_intensity > 0 && !oot_sky_finished && address &&
+                (!oot_sky_target || oot_sky_target == address)) {
+                const bool sky = world && (!accelerate || is_indexed) && regs.pipeline.index_array.format != 0 &&
+                                 OotSkyMesh(!oot_sky_target);
+                if (sky) {
+                    oot_sky_target = address;
+                    if (framebuffer->depth_id && framebuffer->depth_level == 0)
+                        oot_sky_depth = res_cache.GetSurface(framebuffer->depth_id);
+                } else if (oot_sky_target || (world && using_depth_fb && write_depth_fb)) {
+                    capture_sky = oot_sky_target != 0;
+                    oot_sky_finished = true;
+                }
+            }
+            if (world && using_depth_fb && write_depth_fb && (!oot_sky_target || oot_sky_finished))
+                oot_scene_effects_target = address;
             if (!world && address == oot_scene_effects_target && address) {
+                effects.fxaa = !backdrop_menu && fxaa;
+                if (address == oot_sky_target) effects.bloom = bloom_intensity / 100.f;
+                effects_boundary = true;
+                oot_backdrop_menu_drawn = backdrop_menu;
                 oot_scene_effects_applied = true;
+            }
+            if (capture_sky || (effects_boundary && (effects.fxaa || effects.bloom > 0))) {
                 const auto rect = fb_helper.DrawRect();
                 effects_region = vk::Rect2D{{s32(rect.left),s32(rect.bottom)}, {rect.GetWidth(),rect.GetHeight()}};
                 if (!oot_scene_effects) oot_scene_effects = std::make_unique<SceneEffects>(instance,scheduler,renderpass_cache,update_queue);
                 const auto extent = res_cache.GetSurface(framebuffer->color_id).RealExtent();
-                effects_boundary = oot_scene_effects->Prepare(framebuffer->Images()[0], framebuffer->ImageView(SurfaceType::Color),
-                    {extent.width, extent.height}, effects_region,effects);
-                if (effects_boundary) {
+                SceneEffects::DepthInput depth{};
+                if (capture_sky || effects.bloom > 0) {
+                    Surface* surface = nullptr;
+                    if (capture_sky && framebuffer->depth_id && framebuffer->depth_level == 0)
+                        surface = &res_cache.GetSurface(framebuffer->depth_id);
+                    else if (oot_sky_depth)
+                        surface = res_cache.FindCachedSurface(*oot_sky_depth);
+                    // The sky and the first translucent draw may both have depth
+                    // detached. Sample the game's configured depth target before
+                    // subsequent terrain writes to it.
+                    if (capture_sky && !surface) {
+                        const auto& fb = regs.framebuffer.framebuffer;
+                        VideoCore::SurfaceParams params;
+                        params.addr = fb.GetDepthBufferPhysicalAddress();
+                        params.width = fb.GetWidth();
+                        params.height = fb.GetHeight();
+                        params.is_tiled = true;
+                        params.res_scale = framebuffer->Scale();
+                        params.pixel_format = VideoCore::PixelFormatFromDepthFormat(fb.depth_format);
+                        if (params.addr && params.pixel_format != VideoCore::PixelFormat::Invalid) {
+                            params.UpdateParams();
+                            auto color_params = params;
+                            color_params.addr = fb.GetColorBufferPhysicalAddress();
+                            const auto color_rect = res_cache.GetSurface(framebuffer->color_id)
+                                                        .GetScaledSubRect(color_params);
+                            const auto [id, depth_rect] =
+                                res_cache.GetSurfaceSubRect(params, VideoCore::ScaleMatch::Exact, true);
+                            if (id && depth_rect == color_rect) {
+                                auto& candidate = res_cache.GetSurface(id);
+                                if (candidate.LevelOf(params.addr) == 0) surface = &candidate;
+                            }
+                        }
+                    }
+                    if (surface && surface->RealExtent().width == extent.width &&
+                        surface->RealExtent().height == extent.height) {
+                        const auto view = surface->type == SurfaceType::DepthStencil ?
+                            surface->DepthView() : surface->FramebufferView();
+                        depth = {surface->Image(), view, surface->Aspect()};
+                        if (capture_sky) oot_sky_depth = *surface;
+                    }
+                }
+                auto native_options = effects;
+                if (process_effects(0, framebuffer->Images()[0], framebuffer->ImageView(SurfaceType::Color),
+                                    {extent.width, extent.height}, depth, native_options)) {
                     renderpass_cache.BeginRendering(framebuffer,rect);
-                    oot_scene_effects->Composite(framebuffer->RenderPass(),effects_region,effects);
+                    oot_scene_effects->Composite(framebuffer->RenderPass(),effects_region,native_options);
                 }
             }
         }
@@ -2519,9 +2652,16 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
             const unsigned width=std::max<unsigned>(draw_rect.right,viewport.width);
             const unsigned height=std::max<unsigned>(draw_rect.top,viewport.height);
             bool effects_replay = false;
-            if (effects_boundary && layer.Visible() && layer.Width()==width && layer.Height()==height) {
+            auto replay_options = effects;
+            if ((capture_sky || (effects_boundary && (effects.fxaa || effects.bloom > 0))) &&
+                layer.Visible() && layer.Width()==width && layer.Height()==height) {
                 layer.PrepareForSampling();
-                effects_replay = oot_scene_effects->Prepare(layer.Image(),layer.View(),{width,height},effects_region,effects);
+                SceneEffects::DepthInput depth{};
+                if (capture_sky || effects.bloom > 0)
+                    depth = {layer.Attachments()[1], layer.DepthSampleView(),
+                             vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil};
+                effects_replay = process_effects(slot_index+1, layer.Image(), layer.View(), {width,height},
+                                                depth, replay_options);
             }
             if(layer.Visible() && (layer.Width()!=width || layer.Height()!=height))oot_replay_frame.Fail(ReplayFailure::Layer);
             else if(layer.Begin(width,height,reverse?0.f:1.f)) {
@@ -2530,7 +2670,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 pipeline_info.dynamic_info.viewport={viewport.x,viewport.y,viewport.x+viewport.width,viewport.y+viewport.height};
                 pipeline_info.dynamic_info.scissor=draw_rect;
                 if (effects_replay) oot_scene_effects->Composite(renderpass_cache.GetRenderpass(
-                    VideoCore::PixelFormat::RGBA8,VideoCore::PixelFormat::D24S8,false),effects_region,effects);
+                    VideoCore::PixelFormat::RGBA8,VideoCore::PixelFormat::D24S8,false),effects_region,replay_options);
                 if(name_draw.count)oot_name_renderer->Render(name_draw,stream_buffer.Handle(),slot.names.viewport,slot.names.scissor);
                 if(!draw_batch())oot_replay_frame.Fail(ReplayFailure::Draw);
                 else {++replayed_draws;if(oot_pose_override)++Pose::blended_draws;}

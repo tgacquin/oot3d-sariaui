@@ -183,6 +183,13 @@ private:
     u64 oot_scene_effects_frame = ~u64{};
     PAddr oot_scene_effects_target = 0;
     bool oot_scene_effects_applied = false;
+    bool oot_backdrop_menu_drawn = false;
+    PAddr oot_sky_target = 0;
+    bool oot_sky_finished = false;
+    std::optional<VideoCore::SurfaceParams> oot_sky_depth;
+    static_assert(SceneEffects::SkySlots >= 1 + OOT3D::Interpolation::MaxRateSamples);
+    std::array<SceneEffects::SkyReference, SceneEffects::SkySlots> oot_sky_refs{};
+    bool OotSkyMesh(bool dome_only);
     struct OotNameScene {
         OOT3D::RemoteNames::Scene scene;
         u64 frame=~u64{};

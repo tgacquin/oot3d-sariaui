@@ -31,6 +31,7 @@
 #include "oot3d/input.h"
 #include "oot3d/settings.h"
 #include "oot3d/player_graphics.h"
+#include "oot3d/bloom_capture.h"
 #include "oot3d/player_defaults_draft.h"
 #include "oot3d/player_mode.h"
 #include "oot3d/user_camera_config.h"
@@ -735,7 +736,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     if(ImGui::IsItemHovered())
                         ImGui::SetTooltip("Smooths jagged edges in the 3D scene. HUD and text stay sharp.");
                     bool bloom=defaults ? defaults->value("Graphics/bloom",false).toBool() : PlayerGraphics::bloom.load();
-                    if(ImGui::Checkbox("Bloom",&bloom)) {
+                    if(ImGui::Checkbox("Sky bloom",&bloom)) {
                         if(defaults) defaults->setValue("Graphics/bloom",bloom);
                         else {
                             PlayerGraphics::bloom=bloom;
@@ -743,7 +744,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                         }
                     }
                     if(ImGui::IsItemHovered())
-                        ImGui::SetTooltip("Adds a soft glow around bright highlights in the game view.");
+                        ImGui::SetTooltip("Spreads light from bright sky across nearby silhouettes.");
                     if((!player || defaults) && bloom) {
                         int intensity=defaults ? defaults->value("Graphics/bloom_intensity",55).toInt() : PlayerGraphics::bloom_intensity.load();
                         if(ImGui::SliderInt("Bloom intensity",&intensity,0,100,"%d%%",ImGuiSliderFlags_AlwaysClamp)) {
@@ -753,6 +754,17 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 PlayerGraphics::bloom_dirty=true;
                             }
                         }
+                    }
+                    if(!player && !defaults) {
+                        const auto remaining=BloomCapture::start.load()+BloomCapture::Duration-BloomCapture::Now();
+                        const bool pending=BloomCapture::start.load()!=0 && remaining>0;
+                        ImGui::BeginDisabled(pending);
+                        if(ImGui::Button("Capture sky bloom (10 seconds)"))BloomCapture::Arm();
+                        ImGui::EndDisabled();
+                        if(pending)ImGui::Text("Capture ends in %.1f s",remaining/1000.);
+                        if(ImGui::IsItemHovered() || pending)ImGui::TextWrapped(
+                            "Close F1. Keep Link still and pan the camera across the skyline with the right stick. "
+                            "Recording starts after 3 seconds. Right-stick input and bloom pass details are saved to azahar_log.txt.");
                     }
                     bool textures=defaults ? defaults->value("Utility/custom_textures",false).toBool() : custom_textures.load();
                     if(ImGui::Checkbox("Use custom textures",&textures)) { if(defaults) defaults->setValue("Utility/custom_textures",textures); else requested_custom_textures=textures; }

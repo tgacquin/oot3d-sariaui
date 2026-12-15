@@ -22,6 +22,7 @@ set(SHADER_FILES
     vulkan_present.frag
     vulkan_fxaa.frag
     vulkan_bloom.frag
+    vulkan_sky_bloom.frag
     vulkan_bloom_prefilter.frag
     vulkan_present.vert
     vulkan_present_anaglyph.frag
