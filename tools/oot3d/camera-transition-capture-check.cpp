@@ -50,5 +50,13 @@ int main() {
     assert(C::samples==1 && trace.total==1); // Rearming resets dedup and quota.
     trace.total=12000;assert(!observe(C::Begin,cam,66666,43033));
     C::Stop();assert(!C::Pending(43034));
+    C::Arm(50000,true);
+    assert(!observe(C::Finish,cam,0,52999));
+    assert(!observe(C::Begin,cam,0,53000));
+    assert(observe(C::Finish,cam,0,53000));
+    trace.total=12000;
+    assert(observe(C::Finish,cam,120000000,173000));
+    assert(lines.back().find("route=1")!=std::string::npos);
+    C::Stop();assert(!observe(C::Finish,cam,120033333,173034));
     std::cout<<"Entrance capture: read-only, countdown, replay dedup, subcamera, scene change, expiry and quota passed\n";
 }

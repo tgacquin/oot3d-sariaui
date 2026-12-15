@@ -2,7 +2,7 @@
 #pragma once
 #include "oot3d/title_hooks.h"
 #include "oot3d/camera.h"
-#include "oot3d/save_menu.h"
+#include "oot3d/pause_menu.h"
 #include "oot3d/camera_clearance.h"
 #include "oot3d/camera_collision_recovery.h"
 #include "oot3d/widescreen.h"
@@ -150,12 +150,16 @@ template<class M> bool TargetingState(M& m,U32 cam) {
     return Pointer(player,0x1718) && Half(m,cam+0x18c)==0 &&
         (m.Read(player+0x1710).value_or(0)&TargetingFlags)!=0;
 }
+template<class M> bool TalkRequested(M& m,U32 player) {
+    return Pointer(player,0x1718) && (m.Read(player+4).value_or(0)&0x100) &&
+        m.Read(player+0x16f8).value_or(0)!=0;
+}
 template<class M> bool GameplayAllowed(M& m,U32 cam) {
     if(!enabled.load() || !input_allowed.load() || !Pointer(cam,0x1bc)) return false;
     const U32 play=m.Read(cam+0xd4).value_or(0), player=m.Read(cam+0xd8).value_or(0);
     if(!Pointer(play,0x5f14) || !Pointer(player,0x1718) || cam!=play+0x364 ||
        m.Read(0x5043e0)!=std::optional<U32>{play} || Half(m,play+0xa64)!=0 ||
-       Half(m,play+0x104)==0x45 || Half(m,cam+0x188)!=7)
+       Half(m,play+0x104)==0x45 || (m.Read(play+0x22a0).value_or(0)&255) || Half(m,cam+0x188)!=7)
         return false;
     // Camera.mode selects an action's camera parameters, not camera ownership.
     // Player_Update (0x252e..) changes it during ordinary movement and attacks.
@@ -169,8 +173,7 @@ template<class M> bool GameplayAllowed(M& m,U32 cam) {
     // Actor.flags has 0x100 (0x252e88..0x252ea4). Yield during that request too:
     // native camera mode changes can wait for their entry handshake, so mode
     // alone is too late to protect the start of sign/conversation framing.
-    if((m.Read(player+4).value_or(0)&0x100) &&
-       m.Read(player+0x16f8).value_or(0)!=0)return false;
+    if(TalkRequested(m,player))return false;
     const auto flags1=m.Read(player+0x1710), flags2=m.Read(player+0x1714);
     // Parallel/battle/friendly targeting shares the gameplay distance
     // policy, but retains native aim instead of accepting stick rotation.
@@ -271,16 +274,135 @@ template<class M> float ConfiguredRadius(M& m) {
     return (m.Read(0x58795c).value_or(1)!=0?150.f:200.f)*ConfiguredDistance();
 }
 using Vec = std::array<float,3>;
+// Place the eye on Link's distance sphere along the native viewing line.
+// Keep its aim unless an off-center target puts the whole line too far aside.
+inline bool SetLinkDistance(const Vec& center,float distance,Vec& at,Vec& eye) {
+    using namespace CameraClearance;
+    const Vec offset=Add(eye,Mul(at,-1));
+    const float length=std::sqrt(Dot(offset,offset));
+    if(!std::isfinite(length) || length<.01f)return false;
+    const Vec ray=Mul(offset,1.f/length);
+    const Vec aim=Add(at,Mul(center,-1));
+    const float along=Dot(aim,ray);
+    const Vec lateral=Add(aim,Mul(ray,-along));
+    const float side=std::sqrt(Dot(lateral,lateral));
+    // The 30-degree limit keeps Link in the frame even on a wide lock-on.
+    const float side_limit=distance*.5f;
+    const Vec side_offset=side>side_limit?Mul(lateral,side_limit/side):lateral;
+    const float depth=std::sqrt(std::max(0.f,distance*distance-Dot(side_offset,side_offset)));
+    const Vec base=Add(center,side_offset);
+    eye=Add(base,Mul(ray,depth));
+    at=Add(base,Mul(ray,std::min(along,depth-1.f)));
+    return true;
+}
 template<class M> void Put(M& m,U32 a,const Vec& v) {
     for(unsigned i=0;i<3;++i) m.Write(a+4*i,std::bit_cast<U32>(v[i]));
 }
 struct Hook {
     bool active=false;
     CameraClearance::Recovery collision_recovery;
+    struct PausedPullback {
+        CameraClearance::Recovery recovery;
+        U32 camera{},player{},scene{};
+        unsigned epoch{};
+        std::uint64_t last_menu_frame{};
+        bool in_menu=true;
+    };
+    std::optional<PausedPullback> paused_pullback;
+    template<class M> void TrackPause(M& m,bool paused,std::uint64_t frame) {
+        if(!paused && !paused_pullback)return;
+        const U32 play=m.Read(0x5043e0).value_or(0);
+        if(paused_pullback) {
+            auto& p=*paused_pullback;
+            if(p.camera!=play+0x364 || m.Read(p.camera+0xd8)!=p.player ||
+               Half(m,play+0x104)!=p.scene || reset_epoch.load()!=p.epoch ||
+               frame<p.last_menu_frame || frame-p.last_menu_frame>4 || SaveMenu::Quitting(m))
+                paused_pullback.reset();
+            else {
+                p.in_menu=paused;
+                if(paused)p.last_menu_frame=frame;
+            }
+        } else if(paused && active && collision_recovery.valid && collision_recovery.recovering &&
+                  owner==play+0x364 && !SaveMenu::Quitting(m)) {
+            paused_pullback=PausedPullback{collision_recovery,owner,player_owner,scene,epoch,frame};
+        }
+    }
     static constexpr unsigned ReleaseFrames=30; // Bounded exponential recovery, independent of stick input.
     bool target_view=false;
+    // Heights relative to the native mounted aim, which follows the terrain
+    // without inheriting Link's vertical movement in the gallop animation.
+    struct MountedHeights {float aim,eye;};
+    std::optional<MountedHeights> mounted_lock;
+    bool mounted_return=false;
+    static void SetMountedEyeHeight(const Vec& center,float height,Vec& eye) {
+        const float dx=eye[0]-center[0],dz=eye[2]-center[2];
+        const float horizontal=std::hypot(dx,dz);
+        if(horizontal<.001f)return;
+        const float distance=std::hypot(horizontal,eye[1]-center[1]);
+        const float dy=std::clamp(height-center[1],-distance,distance);
+        const float scale=std::sqrt(std::max(0.f,distance*distance-dy*dy))/horizontal;
+        eye={center[0]+dx*scale,center[1]+dy,center[2]+dz*scale};
+    }
+    // An L-target restores native follow until the next manual orbit.
+    // Temporary camera takeovers reset motion, but do not change this choice.
+    bool follow_heading=false;
+    // The mode solver consumes its previous aim, eye and pre-collision eye.
+    // Keep its own result separate from the view scaled and clipped for display.
+    struct FollowPose { Vec at,eye,next; };
+    std::optional<FollowPose> follow_pose;
+    float walking_aim_drop=0;
+    void LowerFollowAim(Vec& at,Vec& eye,float center_y,bool lower) {
+        const float room=std::max(0.f,std::min(at[1],eye[1])-center_y);
+        const float desired=lower?std::min(18.f,room):0.f;
+        walking_aim_drop+=(desired-walking_aim_drop)*.2f;
+        if(std::abs(walking_aim_drop-desired)<.02f)walking_aim_drop=desired;
+        const float drop=std::min(room,walking_aim_drop);
+        at[1]-=drop;
+        eye[1]-=drop;
+    }
+    bool wait_for_stick_release=false;
+    enum class Transition {None,Active,Returning};
+    Transition transition=Transition::None;
+    struct Location {
+        U32 play,scene,room,age;
+        bool operator==(const Location&) const = default;
+    };
+    std::optional<Location> last_location;
+    template<class M> void ObserveTransition(M& m,U32 play) {
+        if(!Pointer(play,0x7f14) || m.Read(0x5043e0)!=play)return;
+        // Observe the active play state even when a cutscene's subcamera is
+        // the only camera dispatched. The sword can reload the same room as
+        // the other age, and a sliding door can stay in the same scene.
+        const Location here{play,Half(m,play+0x104),m.Read(play+0x4c30).value_or(0)&255,
+                            m.Read(0x58795c).value_or(0)};
+        const bool native_transition=Half(m,play+0xa64)!=0 || (m.Read(play+0x22a0).value_or(0)&255) ||
+            (m.Read(play+0x5c2c).value_or(0)&0xff00) || (m.Read(play+0x7f10).value_or(0)&0xff0000) ||
+            Half(m,play+0x364+0x18a)==29;
+        // Observe TALK independently of the optional dialogue presentation.
+        // An NPC can also claim the interaction before its camera mode changes.
+        const U32 main=play+0x364;
+        const U32 player=m.Read(main+0xd8).value_or(0);
+        const U32 mode=Half(m,main+0x18c);
+        const bool talking=mode==3 || TalkRequested(m,player) ||
+            (Pointer(player,0x1718) && (m.Read(player+0x1710).value_or(0)&0x20000040)==0x20000040);
+        // A native lock (including mode 4 on the trail spider) can run
+        // entirely outside ApplyTargeting. Remember follow without claiming
+        // its view or treating a stick held through the lock as fresh input.
+        const bool targeting=TargetingState(m,main);
+        if(targeting)follow_heading=true;
+        if(talking || targeting || wait_for_stick_release)
+            wait_for_stick_release=Stick(stick_x.load(),stick_y.load())!=std::array<float,2>{};
+        if(native_transition || talking)transition=Transition::Active;
+        else if(transition==Transition::Active || (last_location && *last_location!=here))
+            transition=Transition::Returning;
+        last_location=here;
+    }
+    static constexpr U32 ParallelHandler=0x275678, NormalHandler=0x239fd8;
+    U32 dispatched_handler{};
+    bool follow_native_pitch=false;
     unsigned release_frame=ReleaseFrames+1;
-    Vec release_at_offset{};
+    bool manual_handoff=false;
+    Vec release_at_offset{}, target_release_pivot{};
     float release_radius=0;
     // Previous TALK/entrance views. Never reuse them across a camera, player,
     // scene, savestate epoch or missed update.
@@ -310,6 +432,11 @@ struct Hook {
     float pitch_recovery_rate=.04f;
     void ResetMotion() {
         collision_recovery.Reset();
+        follow_pose.reset();
+        walking_aim_drop=0;
+        mounted_lock.reset();mounted_return=false;
+        manual_handoff=false;
+        follow_native_pitch=false;
         active=target_view=false; yaw_velocity=pitch_velocity=0;release_frame=ReleaseFrames+1;
         dialogue_release=false;release_z_latched=false;dialogue_fov=Camera::NativeFov;
         entry_release=false;
@@ -382,17 +509,20 @@ struct Hook {
             epoch==reset_epoch.load() && (Allowed(m,owner) || ReturningDialogue(m,owner))?
             dialogue_fov:Camera::NativeFov;
     }
-    template<class M> bool DoorPending(M& m,U32 cam) const {
+    template<class M> bool DoorAutoWalk(M& m,U32 cam) const {
         const U32 play=m.Read(cam+0xd4).value_or(0);
-        // Jabu's openings retain NORMAL for two updates after auto-walk starts.
-        // Bridge only that bounded gap; native DOOR0 movement owns the view.
-        return door_start.valid && !door_native_started && cam==door_start.camera &&
-            current_frame>=door_start.frame && current_frame-door_start.frame<=1 &&
-            Half(m,cam+0x18a)==door_source_setting && Half(m,cam+0x18c)==0 &&
-            EntryContext(m,cam) && !EntryView(m,cam) &&
-            (m.Read(door_start.player+0x1710).value_or(0)&0x20000000) &&
+        // A local sliding door can start in a visually hot room. The room
+        // filters for overriding a scene entrance do not apply to this hold.
+        return GameplayAllowed(m,cam) && Half(m,cam+0x18c)==0 &&
+            NativeEntrance(m,cam) && !EntryView(m,cam) &&
             !(m.Read(play+0x5c2c).value_or(~0u)&0xff00) &&
             !(m.Read(play+0x7f10).value_or(~0u)&0xff0000);
+    }
+    template<class M> bool DoorPending(M& m,U32 cam) const {
+        // Jabu's openings retain NORMAL for two updates after auto-walk starts.
+        return door_start.valid && !door_native_started && cam==door_start.camera &&
+            current_frame>=door_start.frame && current_frame-door_start.frame<=1 &&
+            Half(m,cam+0x18a)==door_source_setting && DoorAutoWalk(m,cam);
     }
     template<class M> bool DoorStartLens(M& m,U32 view) const {
         const U32 play=m.Read(0x5043e0).value_or(0),cam=play+0x364;
@@ -433,9 +563,11 @@ struct Hook {
     static constexpr U32 LegacyCookie=0x4f524254, LegacyNativeCookie=0x4f52424e;
     template<class M,class R> void Begin(M& m,R& r,std::uint64_t frame=0) {
         const U32 cam=r[0], target=r[1];
+        dispatched_handler=target;
         const auto previous_frame=current_frame;
         current_frame=frame;
         const U32 play=m.Read(cam+0xd4).value_or(0);
+        ObserveTransition(m,play);
         if(frame<previous_frame || frame-previous_frame>1 || !DoorStartLens(m,play+0x188))
             door_start.valid=false;
         if(door_start.valid && Half(m,cam+0x18a)==29)door_native_started=true;
@@ -453,18 +585,11 @@ struct Hook {
         if(!DialogueMatches(m,cam,frame))dialogue.valid=false;
         // A pressed at a sliding door sets auto-walk one or two updates before
         // setting 29 starts. Running the ordinary camera without the orbit
-        // correction during that gap pulls the displayed eye inward. Use the
-        // shared gameplay eligibility in EntryContext, not a setting whitelist:
-        // one captured door uses setting 4 on one side and 62 on the other.
-        // Preserve the last collision-tested view across the bounded handoff;
-        // the door handler then owns its hold, side change and return normally.
+        // correction during that gap moves the displayed eye before the door
+        // takes control. Preserve the last collision-tested view during it.
         const bool door_handoff=active && owner==cam && player_owner==player &&
             scene==Half(m,play+0x104) && epoch==reset_epoch.load() &&
-            frame==previous_frame+1 && EntryContext(m,cam) && !EntryView(m,cam) &&
-            Half(m,cam+0x18c)==0 &&
-            (m.Read(player+0x1710).value_or(0)&0x20000000) &&
-            !(m.Read(play+0x5c2c).value_or(~0u)&0xff00) &&
-            !(m.Read(play+0x7f10).value_or(~0u)&0xff0000);
+            frame==previous_frame+1 && DoorAutoWalk(m,cam);
         if(!save_hold && !door_handoff && !door_pending && !Allowed(m,cam) && !Targeting(m,cam) && !EntryView(m,cam)) {
             if(Half(m,cam+0x18c)!=3)dialogue.valid=false;
             ResetMotion();return;
@@ -490,6 +615,14 @@ struct Hook {
         else if(dialogue.valid) {eye=dialogue.eye;at=dialogue.at;}
         else if(native_entry.valid) {eye=native_entry.eye;at=native_entry.at;}
         Put(m,sp,eye);Put(m,sp+0x28,at);
+        if(follow_pose && (active || target_view) && owner==cam && player_owner==player && epoch==reset_epoch.load() &&
+           scene==Half(m,play+0x104) && eye==last_eye && (Allowed(m,cam) || Targeting(m,cam)) &&
+           !save_hold && !door_pending && !door_handoff) {
+            Put(m,cam+0x80,follow_pose->at);
+            Put(m,cam+0x8c,follow_pose->eye);
+            Put(m,cam+0xa4,follow_pose->next);
+        }
+        follow_pose.reset();
         m.Write(sp+0x34,cam);m.Write(sp+0x38,NativeCookie);m.Write(sp+0x3c,sp^NativeCookie);
         r[13]=sp;
     }
@@ -498,6 +631,13 @@ struct Hook {
         // to keep native camera drift out of stick motion. Failed validation
         // leaves the native handler's output intact.
         if(!Allowed(m,cam) && !ReturningDialogue(m,cam)) {ResetMotion();return;}
+        // A paused world keeps its last collision-tested eye and aim while
+        // presentation frames advance. Compare the pre-handler pose, before
+        // applying Link's first movement on resume.
+        const bool held_view=active && owner==cam && eye==last_eye &&
+            at==collision_recovery.previous_at && collision_recovery.valid &&
+            collision_recovery.recovering && current_frame>collision_recovery.frame &&
+            current_frame-collision_recovery.frame>1 && transition==Transition::None;
         Vec pos;
         const U32 player=m.Read(cam+0xd8).value_or(0), play=m.Read(cam+0xd4).value_or(0);
         if(!TitleScreen::ReadFloats(m,player+0x28,pos)) {ResetMotion();return;}
@@ -505,6 +645,11 @@ struct Hook {
         const unsigned new_epoch=reset_epoch.load();
         const bool from_target=target_view && owner==cam && player_owner==player &&
             scene==new_scene && epoch==new_epoch;
+        const bool returning_on_horse=from_target && Half(m,cam+0x18a)==6 &&
+            (m.Read(player+0x1710).value_or(0)&MountedFlag);
+        const float previous_aim_y=at[1];
+        const bool resume_native_pitch=from_target && follow_native_pitch;
+        const float target_drop=walking_aim_drop;
         const bool from_dialogue=dialogue.valid && dialogue.camera==cam && dialogue.player==player &&
             dialogue.scene==new_scene && dialogue.epoch==new_epoch;
         const bool from_entry=!from_dialogue && !from_target && EntryMatches(m,cam,current_frame);
@@ -514,11 +659,55 @@ struct Hook {
         if(from_entry || from_dialogue || owner!=cam || player_owner!=player || scene!=new_scene || epoch!=new_epoch || eye!=last_eye)
             ResetMotion();
         owner=cam;player_owner=player;scene=new_scene;epoch=new_epoch;
-        const auto stick = Allowed(m,cam)?Stick(stick_x.load(),stick_y.load()):std::array<float,2>{};
+        const auto stick = !wait_for_stick_release && Allowed(m,cam)?Stick(stick_x.load(),stick_y.load()):std::array<float,2>{};
+        if(from_target) {
+            mounted_return=returning_on_horse;
+            mounted_lock.reset();
+            follow_native_pitch=resume_native_pitch;
+            walking_aim_drop=target_drop;
+        }
+        if(from_dialogue || ((transition==Transition::Returning || (from_entry && transition!=Transition::Active)) &&
+                             Allowed(m,cam))) {
+            yaw_velocity=pitch_velocity=0;
+            follow_heading=follow_native_pitch=true;
+            transition=Transition::None;
+        }
+        if(follow_heading)manual_handoff=false;
+        const bool taking_control=follow_heading && (stick[0]!=0 || stick[1]!=0);
+        const bool manual_takeover=taking_control && (active || from_target) &&
+            !from_dialogue && !from_entry && !dialogue_release && !entry_release;
+        if(stick[0]!=0 || stick[1]!=0) {
+            follow_heading=false;
+            follow_native_pitch=false;
+        }
         const bool child=m.Read(0x58795c).value_or(1)!=0;
         const float target_radius=ConfiguredRadius(m);
         pos[1]+=(child?38.f:50.f)*((m.Read(player+0x1710).value_or(0)&0x2000)?.5f:1.f);
-        if(!active) {
+        if(taking_control && active && dialogue_release) {
+            // Follow has already mixed the native eye and aim into the TALK
+            // return. Start rotating from the displayed pose at the current
+            // lens and easing rate instead of revealing the underlying orbit.
+            const float dx=pos[0]-eye[0],dy=pos[1]-eye[1],dz=pos[2]-eye[2];
+            yaw=std::atan2(dx,dz);pitch=std::atan2(dy,std::hypot(dx,dz));
+            release_radius=std::hypot(dx,dy,dz);
+            for(unsigned i=0;i<3;++i)release_at_offset[i]=at[i]-pos[i];
+            release_fov=dialogue_fov;
+            dialogue_remaining=1;
+            release_frame=1; // Allow the new offset to settle even on a late takeover.
+        } else if(manual_takeover) {
+            // Start the first stick turn on the displayed ray. The handoff eases
+            // the inherited aim back to the regular free-camera pivot.
+            const float dx=at[0]-eye[0],dy=at[1]-eye[1],dz=at[2]-eye[2];
+            yaw=std::atan2(dx,dz);pitch=std::atan2(dy,std::hypot(dx,dz));
+            radius=release_radius=collision_recovery.valid?target_radius:
+                std::hypot(eye[0]-pos[0],eye[1]-pos[1],eye[2]-pos[2]);
+            target_release_pivot=pos;
+            for(unsigned i=0;i<3;++i)release_at_offset[i]=at[i]-pos[i];
+            manual_handoff=true;
+            release_frame=0;
+            target_view=false;
+            pitch_recovery=false;
+        } else if(!active) {
             // Reacquire without waiting for stick input. Targeting, TALK and
             // native entrances preserve their view on the first gameplay update.
             yaw_velocity=pitch_velocity=0;
@@ -537,6 +726,7 @@ struct Hook {
                 (pitch<MinimumPitch || pitch>MaximumPitch);
             if(from_target || from_dialogue || from_entry) {
                 for(unsigned i=0;i<3;++i)release_at_offset[i]=at[i]-pos[i];
+                if(from_target)target_release_pivot=pos;
                 radius=release_radius=std::hypot(dx,dy,dz);
                 release_frame=0;
                 dialogue_release=from_dialogue;
@@ -568,6 +758,25 @@ struct Hook {
         // This hook runs once per native 30 Hz camera update, independent of display refresh.
         // MM measurements: ~120 degrees/s horizontal, ~60 vertical at full tilt.
         const float speed=(4.f*Pi/180.f)*ConfiguredSensitivity();
+        const bool returning_from_entry=entry_release;
+        float follow_weight=0;
+        if(follow_heading) {
+            FollowPose pose;
+            if(TitleScreen::ReadFloats(m,cam+0x80,pose.at) && TitleScreen::ReadFloats(m,cam+0x8c,pose.eye) &&
+               TitleScreen::ReadFloats(m,cam+0xa4,pose.next)) {
+                follow_pose=pose;
+                follow_weight=std::min(1.f,float(release_frame)/ReleaseFrames);
+                if(returning_from_entry)follow_weight=follow_weight*follow_weight*(3.f-2.f*follow_weight);
+                const float dx=pose.at[0]-pose.eye[0],dz=pose.at[2]-pose.eye[2];
+                const float horizontal=std::hypot(dx,dz);
+                if(horizontal>.01f)yaw+=follow_weight*std::remainder(std::atan2(dx,dz)-yaw,2*Pi);
+                const float angle=std::atan2(pose.at[1]-pose.eye[1],horizontal);
+                const float pitch_weight=follow_native_pitch && !dialogue_release && !entry_release &&
+                    release_frame!=0 ? 1.f : follow_weight;
+                pitch+=pitch_weight*(angle-pitch);
+                follow_native_pitch=true;
+            }
+        }
         yaw=std::remainder(yaw+yaw_velocity*speed,2*Pi);
         // Preserve a steep native targeting angle on handoff. Input can move
         // it back within the orbit limits without a one-frame angle clamp.
@@ -575,6 +784,15 @@ struct Hook {
         pitch=AdvancePitch(pitch,pitch_velocity,speed*.5f);
         Vec pivot;
         if(dialogue_release || release_frame<=ReleaseFrames) {
+            // Start normal positional tracking at L release. Switching from a
+            // hard player anchor to a damped pivot at tick 31 shifts the whole
+            // view sideways a second later if Link is running.
+            pivot=pos;
+            if(!dialogue_release && !entry_release) {
+                for(unsigned i=0;i<3;++i)
+                    target_release_pivot[i]+=(pos[i]-target_release_pivot[i])*.3f;
+                pivot=target_release_pivot;
+            }
             const unsigned frame=release_frame++;
             float weight;
             if(dialogue_release) {
@@ -589,11 +807,9 @@ struct Hook {
                 dialogue_fov=release_fov+(Camera::NativeFov-release_fov)*weight;
                 if(frame>=DialogueReleaseFrames)dialogue_release=false;
             } else {
-                if(entry_release) {
-                    // The child Deku door ends at ~60 units. The old 20%
-                    // first step jumped ~25 units before collision held it
-                    // against the doorway. Ease both ends of the same bounded
-                    // recovery instead of front-loading the distance/FOV change.
+                if(entry_release || manual_handoff) {
+                    // Ease both ends: a 20% first step made door exits jump
+                    // and lowered the aim as soon as the stick moved.
                     const float t=std::min(1.f,float(frame)/ReleaseFrames);
                     weight=t*t*(3.f-2.f*t);
                 } else weight=frame==ReleaseFrames?1.f:1.f-std::pow(.8f,float(frame));
@@ -602,20 +818,68 @@ struct Hook {
                     if(frame==ReleaseFrames)entry_release=false;
                 }
             }
-            for(unsigned i=0;i<3;++i)at[i]=pos[i]+release_at_offset[i]*(1-weight);
+            for(unsigned i=0;i<3;++i)at[i]=pivot[i]+release_at_offset[i]*(1-weight);
+            if(manual_handoff)pivot=at;
             radius=release_radius+(target_radius-release_radius)*weight;
-            pivot=pos;
         } else {
             for(unsigned i=0;i<3;++i) at[i]+=(pos[i]-at[i])*.3f;
             radius+=(target_radius-radius)*.5f;
             pivot=at;
         }
-        // Rotation keeps a constant intended distance, including vertical
-        // movement. A target handoff or explicit distance/age change can ease
-        // the radius; native collision still takes precedence over either.
-        Vec next{pivot[0]-radius*std::cos(pitch)*std::sin(yaw),pivot[1]-radius*std::sin(pitch),
-                 pivot[2]-radius*std::cos(pitch)*std::cos(yaw)};
-        if(ConfiguredSmoothPullback() && !dialogue_release && !entry_release && release_frame>ReleaseFrames)
+        float view_radius=radius;
+        if(follow_pose && follow_weight>0) {
+            auto pose=*follow_pose;
+            // Ordinary follow in Kakariko aims 68 units above adult Link;
+            // manual orbit uses 50. Lower only the displayed pose so the
+            // next native update still starts with its own terrain framing.
+            const bool walking=Half(m,cam+0x18c)==0 && dispatched_handler==NormalHandler;
+            LowerFollowAim(pose.at,pose.eye,pos[1],walking);
+            // Follow and orbit must use the same eased distance on door exit.
+            // Blending toward the full follow radius here pulls back twice.
+            if(SetLinkDistance(pos,returning_from_entry?radius:target_radius,pose.at,pose.eye)) {
+                const float ray_length=std::hypot(pose.eye[0]-pose.at[0],pose.eye[1]-pose.at[1],
+                                                  pose.eye[2]-pose.at[2]);
+                view_radius=std::lerp(radius,ray_length,follow_weight);
+                for(unsigned i=0;i<3;++i) {
+                    at[i]=std::lerp(at[i],pose.at[i],follow_weight);
+                    pivot[i]=std::lerp(pivot[i],pose.at[i],follow_weight);
+                }
+            }
+        }
+        Vec next{pivot[0]-view_radius*std::cos(pitch)*std::sin(yaw),pivot[1]-view_radius*std::sin(pitch),
+                 pivot[2]-view_radius*std::cos(pitch)*std::cos(yaw)};
+        // Blending angles and an offset aim can change distance during an
+        // L release. Retain its collision-aware radius throughout the handoff.
+        if(manual_handoff || (follow_pose && follow_weight>0 && follow_weight<1 && !dialogue_release && !entry_release))
+            SetLinkDistance(pos,radius,at,next);
+        if(mounted_return) {
+            if(!follow_heading || release_frame>ReleaseFrames || Half(m,cam+0x18a)!=6 ||
+               !(m.Read(player+0x1710).value_or(0)&MountedFlag))mounted_return=false;
+            else {
+                // The riding handler can restore a much higher pitch on its
+                // second update. Bring the displayed heights back progressively.
+                const float blend=float(release_frame)/ReleaseFrames;
+                at[1]=std::lerp(previous_aim_y,at[1],blend);
+                SetMountedEyeHeight(pos,std::lerp(eye[1],next[1],blend),next);
+            }
+        }
+        if(paused_pullback && (held_view || !paused_pullback->in_menu ||
+           (!PauseMenu::Active(m) && !SaveMenu::Active(m)))) {
+            const auto& p=*paused_pullback;
+            if(p.camera==cam && p.player==player && p.scene==new_scene && p.epoch==new_epoch &&
+               current_frame>=p.last_menu_frame && current_frame-p.last_menu_frame<=4) {
+                collision_recovery=p.recovery;
+                collision_recovery.frame=current_frame-1;
+            }
+            paused_pullback.reset();
+        }
+        // A menu snapshot may have expired while the presenter drained its
+        // held frames, or the camera can dispatch before the closing menu tick.
+        // An unchanged live pose is sufficient to continue that same recovery.
+        if(held_view && collision_recovery.valid && collision_recovery.recovering)
+            collision_recovery.frame=current_frame-1;
+        if(ConfiguredSmoothPullback() && !dialogue_release && !entry_release &&
+           (release_frame>ReleaseFrames || manual_handoff))
             next=collision_recovery.Request(at,next,current_frame);
         else collision_recovery.Reset();
         active=BeginCollision(m,r,cam,at,next);
@@ -634,30 +898,50 @@ struct Hook {
         // Once controls return, orbit inherits this already-correct radius.
         BeginCollision(m,r,cam,at,eye);
     }
-    template<class M,class R> void ApplyTargeting(M& m,R& r,U32 cam) {
-        ResetMotion();
+    template<class M,class R> void ApplyTargeting(M& m,R& r,U32 cam,const Vec& previous_at,const Vec& previous_eye) {
         Vec at,eye,head;
         const U32 player=m.Read(cam+0xd8).value_or(0),play=m.Read(cam+0xd4).value_or(0);
+        const bool same_lock=target_view && follow_native_pitch && owner==cam && player_owner==player &&
+            scene==Half(m,play+0x104) && epoch==reset_epoch.load();
+        const bool same_view=(active || target_view) && owner==cam && player_owner==player &&
+            scene==Half(m,play+0x104) && epoch==reset_epoch.load() && previous_eye==last_eye;
+        const auto previous_mount=same_view?mounted_lock:std::nullopt;
+        const float previous_drop=walking_aim_drop;
+        ResetMotion();
         if(!TitleScreen::ReadFloats(m,cam+0x80,at) ||
            !TitleScreen::ReadFloats(m,cam+0x8c,eye) ||
            !TitleScreen::ReadFloats(m,player+0x28,head))return;
         owner=cam;player_owner=player;scene=Half(m,play+0x104);epoch=reset_epoch.load();
         target_view=true;
+        follow_heading=true;
+        wait_for_stick_release=Stick(stick_x.load(),stick_y.load())!=std::array<float,2>{};
         const bool child=m.Read(0x58795c).value_or(1)!=0;
         head[1]+=(child?38.f:50.f)*((m.Read(player+0x1710).value_or(0)&0x2000)?.5f:1.f);
-        Vec offset;for(unsigned i=0;i<3;++i)offset[i]=eye[i]-at[i];
-        const float length=std::hypot(offset[0],offset[1],offset[2]);
-        const float minimum=ConfiguredRadius(m);
-        if(!std::isfinite(length) || length<.01f)return;
-        Vec relative;for(unsigned i=0;i<3;++i)relative[i]=eye[i]-head[i];
-        // Perspective size depends on depth along the viewing direction, not
-        // Euclidean radius from Link. A sideways aim offset could satisfy the
-        // old radius check while still bringing Link dramatically closer in
-        // projection. Preserve native aim/ray, enforcing the configured depth.
-        float depth=0;for(unsigned i=0;i<3;++i) {offset[i]/=length;depth+=relative[i]*offset[i];}
-        if(!std::isfinite(depth) || depth>=minimum)return;
-        const float retreat=minimum-depth;
-        for(unsigned i=0;i<3;++i)eye[i]+=offset[i]*retreat;
+        // Parallel1 has already calculated the eye and aim for this tick,
+        // including its entry phase and terrain adjustment. Preserve that ray.
+        follow_native_pitch=dispatched_handler==ParallelHandler && Half(m,cam+0x18c)==1;
+        Vec ideal;
+        if(TitleScreen::ReadFloats(m,cam+0xa4,ideal))follow_pose=FollowPose{at,eye,ideal};
+        const U32 mode=Half(m,cam+0x18c);
+        const bool mounted_parallel=Half(m,cam+0x18a)==6 && (m.Read(player+0x1710).value_or(0)&MountedFlag) &&
+            (mode==1 || (mode==0 && previous_mount));
+        const float native_aim_y=at[1];
+        if(mounted_parallel) {
+            // Empty L recenters yaw. Carry the riding view's elevation into
+            // parallel mode, then move with its native terrain reference.
+            mounted_lock=previous_mount.value_or(MountedHeights{previous_at[1]-native_aim_y,
+                                                                previous_eye[1]-native_aim_y});
+        } else if(follow_native_pitch) {
+            // An empty L press recenters horizontal framing while using the
+            // same lowered aim as walking. Keep the raw pose for native updates.
+            walking_aim_drop=same_lock?previous_drop:std::clamp(at[1]-previous_at[1],0.f,18.f);
+            LowerFollowAim(at,eye,head[1],true);
+        }
+        if(!SetLinkDistance(head,ConfiguredRadius(m),at,eye))return;
+        if(mounted_lock) {
+            at[1]=native_aim_y+mounted_lock->aim;
+            SetMountedEyeHeight(head,native_aim_y+mounted_lock->eye,eye);
+        }
         BeginCollision(m,r,cam,at,eye);
     }
     template<class M,class R> bool BeginCollision(M& m,R& r,U32 cam,const Vec& at,const Vec& next) {
@@ -704,7 +988,7 @@ struct Hook {
                 Apply(m,r,cam,at,eye);
             } else if(valid && Targeting(m,cam)) {
                 r[14]=Sites[1].pc;
-                ApplyTargeting(m,r,cam);
+                ApplyTargeting(m,r,cam,at,eye);
             } else if(valid && Allowed(m,cam)) {
                 // Collision returns through this same site, using its own
                 // cookie. Both stages can resume from a guest savestate.

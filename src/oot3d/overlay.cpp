@@ -1182,10 +1182,15 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             Capture::Arm();
                             LOG_INFO(Core_ARM11,"OOT entrance capture armed: capture={} delay_ms=3000 duration_ms=30000",Capture::capture.load());
                         }
+                        if(ImGui::Button("Record full route")) {
+                            Capture::Arm(now,true);
+                            LOG_INFO(Core_ARM11,"OOT entrance capture armed: capture={} full route",Capture::capture.load());
+                        }
                         ImGui::EndDisabled();
-                        ImGui::TextWrapped("Keep your current camera settings. Close F1, then enter an area or go through a sliding door that causes the zoom snap. Keep playing for a few seconds afterward. Records to azahar_log.txt; interpolation is not required.");
+                        ImGui::TextWrapped("Close F1 and play. For a full route, return here at the end to stop recording. Both captures write to azahar_log.txt.");
                         if(Capture::Pending(now)) {
                             if(now<Capture::begins.load())ImGui::Text("Starts in %.1f seconds",(Capture::begins.load()-now)/1000.);
+                            else if(Capture::ends.load()==Capture::ManualStop)ImGui::TextUnformatted("Recording full route");
                             else ImGui::Text("Recording: %.1f seconds remaining",(Capture::ends.load()-now)/1000.);
                             if(ImGui::Button("Stop entrance capture"))Capture::Stop();
                         } else if(Capture::capture.load())ImGui::TextUnformatted("Capture finished.");
