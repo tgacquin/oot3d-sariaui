@@ -21,6 +21,7 @@
 #include "oot3d/title_prompt.h"
 #include "oot3d/input.h"
 #include "oot3d/first_person_aim.h"
+#include "oot3d/randomizer/item_tracker.h"
 #include "oot3d/hud_hooks.h"
 #include "oot3d/dpad_hud.h"
 #include "oot3d/screen_model_hooks.h"
@@ -1697,6 +1698,8 @@ public:
                parent.jit->Regs()[5]==OOT3D::PauseFramerate::Renderer) {
                 const auto now=parent.system.CoreTiming().GetGlobalTimeUs().count();
                 OOT3D::GameControlOptions::Update(guest);
+                if(OOT3D::Randomizer::ItemTracker::enabled)
+                    OOT3D::Randomizer::ItemTracker::Update(guest,OOT3D::Randomizer::active,OOT3D::PauseMenu::Active(guest));
                 const auto save_page=guest.Read(0x50a508+0x28).value_or(~0u);
                 const auto save_state=guest.Read(0x50a508+0x24).value_or(~0u);
                 if(const auto sample=oot_save_wait.Poll(save_page==2 && save_state==9,now)) {

@@ -71,6 +71,7 @@
 #include "oot3d/randomizer/service.h"
 #include "oot3d/randomizer/ui.h"
 #include "oot3d/randomizer/icons.h"
+#include "oot3d/randomizer/item_tracker.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 
 namespace OOT3D {
@@ -513,6 +514,8 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
     WorldMap::Warmup();
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
+    if(Randomizer::ItemTracker::enabled && Randomizer::active)
+        Randomizer::ItemTracker::Draw(state.randomizer_icons->Texture(),visible.load(),float(height)/720.f);
 
 #ifndef __ANDROID__
     const double seconds=std::chrono::duration<double>(now.time_since_epoch()).count();

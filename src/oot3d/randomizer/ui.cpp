@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "oot3d/master_quest.h"
 #include "oot3d/randomizer/ui.h"
+#include "oot3d/randomizer/item_tracker.h"
 #include "oot3d/player_defaults_draft.h"
 #include "oot3d/randomizer/service.h"
 #include "oot3d/randomizer/presets.h"
@@ -407,6 +408,76 @@ static void DrawMultiplayerDefaults(PlayerDefaultsDraft& draft) {
     }
 }
 
+static const char* TrackerName(unsigned icon) {
+    constexpr const char* names[]{
+        "Stick","Nut","Bomb","Bow","Arrow Fire","Dins Fire",
+        "Slingshot","Ocarina Fairy","Ocarina Time","Bombchu","Hookshot","Longshot",
+        "Arrow Ice","Farores Wind","Boomerang","Lens","Bean","Hammer",
+        "Arrow Light","Nayrus Love","Bottle","Potion Red","Potion Green","Potion Blue",
+        "Fairy","Fish","Milk Bottle","Letter Ruto","Blue Fire","Bug",
+        "Big Poe","Milk Half","Poe","Weird Egg","Chicken","Letter Zelda",
+        "Mask Keaton","Mask Skull","Mask Spooky","Mask Bunny","Mask Goron","Mask Zora",
+        "Mask Gerudo","Mask Truth","Sold Out","Pocket Egg","Pocket Cucco","Cojiro",
+        "Odd Mushroom","Odd Potion","Saw","Sword Broken","Prescription","Frog",
+        "Eyedrops","Claim Check","Bow Arrow Fire","Bow Arrow Ice","Bow Arrow Light","Sword Kokiri",
+        "Sword Master","Sword Bgs","Shield Deku","Shield Hylian","Shield Mirror","Tunic Kokiri",
+        "Tunic Goron","Tunic Zora","Boots Kokiri","Boots Iron","Boots Hover","Bullet Bag 30",
+        "Bullet Bag 40","Bullet Bag 50","Quiver 30","Quiver 40","Quiver 50","Bomb Bag 20",
+        "Bomb Bag 30","Bomb Bag 40","Bracelet","Gauntlets Silver","Gauntlets Gold","Scale Silver",
+        "Scale Golden","Sword Knife","Wallet Adult","Wallet Giant","Seeds","Fishing Pole",
+        "Song Minuet","Song Bolero","Song Serenade","Song Requiem","Song Nocturne","Song Prelude",
+        "Song Lullaby","Song Epona","Song Saria","Song Sun","Song Time","Song Storms",
+        "Medallion Forest","Medallion Fire","Medallion Water","Medallion Spirit","Medallion Shadow","Medallion Light",
+        "Kokiri Emerald","Goron Ruby","Zora Sapphire","Stone Of Agony","Gerudo Card","Skull Token",
+        "Heart Container","Heart Piece","Key Boss","Compass","Dungeon Map","Key Small",
+        "Magic Small","Magic Large",
+    };
+    return icon<std::size(names)?names[icon]:"Item";
+}
+
+void ItemTracker::Draw(std::uint64_t texture,bool editing,float scale) {
+    std::optional<Snapshot> s;
+    {std::scoped_lock lock{mutex};s=current;}
+    if(!texture || !s)return;
+    const float side=size.load()*scale,gap=spacing.load()*scale;
+    const auto window=[&](const char* name,int separate,int columns) {
+        ImGui::SetNextWindowPos({12*scale+(separate<0?0:32*scale*(1+separate)),20*scale},ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowBgAlpha(editing?.86f:0.f);
+        const auto flags=ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoFocusOnAppearing|
+            (editing?0:ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoTitleBar);
+        if(ImGui::Begin(name,nullptr,flags)) {
+            const ImVec2 origin=ImGui::GetCursorScreenPos();
+            unsigned index=0;
+            for(unsigned j=0;j<SectionCount;++j) {
+                if(separate>=0?int(j)!=separate:sections[j]!=1)continue;
+                Cells(*s,Section(j),[&](Cell c) {
+                    const ImVec2 pos{origin.x+float(index%columns)*(side+gap),origin.y+float(index/columns)*(side+gap)};
+                    ++index;ImGui::SetCursorScreenPos(pos);ImGui::Dummy({side,side});
+                    const float x=float(c.icon%12)*42,y=float(c.icon/12)*42;
+                    const auto color=c.owned?IM_COL32_WHITE:IM_COL32(105,105,105,145);
+                    auto* dl=ImGui::GetWindowDrawList();
+                    dl->AddImage(texture,pos,{pos.x+side,pos.y+side},{(x+.5f)/512,(y+.5f)/512},
+                        {(x+41.5f)/512,(y+41.5f)/512},color);
+                    const int mode=ammo_mode.load();
+                    if(c.quantity>=0 && mode && c.owned) {
+                        auto value=std::to_string(mode==1 && c.capacity>=0?c.capacity:c.quantity);
+                        if(mode==3 && c.capacity>=0)value+="/"+std::to_string(c.capacity);
+                        const ImVec2 at{pos.x,pos.y+side-13*scale};
+                        dl->AddText(nullptr,13*scale,{at.x+scale,at.y+scale},IM_COL32_BLACK,value.c_str());
+                        dl->AddText(nullptr,13*scale,at,IM_COL32_WHITE,value.c_str());
+                    }
+                    if(c.label)dl->AddText(nullptr,10*scale,pos,IM_COL32_WHITE,c.label);
+                    if(editing && ImGui::IsItemHovered())ImGui::SetTooltip("%s",TrackerName(c.icon));
+                });
+            }
+        }
+        ImGui::End();
+    };
+    if(std::any_of(sections.begin(),sections.end(),[](const auto& mode){return mode==1;}))window("Item Tracker",-1,6);
+    constexpr int columns[]{6,3,4,3,6,6};
+    for(unsigned j=0;j<SectionCount;++j)if(sections[j]==2)window(SectionNames[j],int(j),columns[j]);
+}
+
 void DrawSettings(std::uint64_t icons,PlayerDefaultsDraft* defaults) {
     static std::optional<Config> author_config;
     if(defaults && !author_config) author_config=ReadDefaults(*defaults);
@@ -427,6 +498,28 @@ void DrawSettings(std::uint64_t icons,PlayerDefaultsDraft* defaults) {
         return filter.PassFilter(text.c_str());
     };
     changed|=ImGui::Checkbox("Enable randomizer for new files",&config.enabled);
+    bool tracker=defaults?defaults->value("ItemTracker/enabled",false).toBool():ItemTracker::enabled.load();
+    if(ImGui::Checkbox("Show item tracker",&tracker)) {
+        if(defaults)defaults->setValue("ItemTracker/enabled",tracker);
+        else {ItemTracker::enabled=tracker;ItemTracker::dirty=true;}
+    }
+    if(tracker && ImGui::TreeNode("Item tracker settings")) {
+        const auto control=[&](const char* label,std::atomic<int>& setting,int initial,int low,int high,const char* options) {
+            const auto key=QStringLiteral("ItemTracker/")+QString::fromLatin1(label);
+            int value=defaults?defaults->value(key,initial).toInt():setting.load();
+            if(options?ImGui::Combo(label,&value,options):ImGui::SliderInt(label,&value,low,high)) {
+                if(defaults)defaults->setValue(key,value);
+                else {setting=value;ItemTracker::dirty=true;}
+            }
+        };
+        control("Icon size",ItemTracker::size,36,25,128,nullptr);
+        control("Icon spacing",ItemTracker::spacing,12,-5,50,nullptr);
+        control("Item counts",ItemTracker::ammo_mode,1,0,3,"Hidden\0Capacity\0Ammo\0Ammo / capacity\0");
+        for(unsigned i=0;i<ItemTracker::SectionCount;++i)
+            control(ItemTracker::SectionNames[i],ItemTracker::sections[i],i!=ItemTracker::Dungeons,0,2,
+                "Hidden\0Main window\0Separate window\0");
+        ImGui::TreePop();
+    }
     ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::TextWrapped(page==Multiplayer?
         "Seed and sharing settings apply to new files.":

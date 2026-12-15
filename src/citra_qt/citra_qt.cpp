@@ -44,6 +44,7 @@
 #include "oot3d/control_swap.h"
 #include "oot3d/game_control_options.h"
 #include "oot3d/first_person_aim.h"
+#include "oot3d/randomizer/item_tracker.h"
 #include "oot3d/remote_names_layout.h"
 #include "oot3d/input.h"
 #include "oot3d/dpad_input.h"
@@ -2387,6 +2388,22 @@ void GMainWindow::ConnectWidgetEvents() {
     OOT3D::GameControlOptions::hold_targeting=oot_editor_config->value(QStringLiteral("Controller/hold_targeting"),true).toBool();
     OOT3D::GameControlOptions::invert_camera_y=oot_editor_config->value(QStringLiteral("Controller/invert_camera_y"),false).toBool();
     OOT3D::GameControlOptions::motion_controls=oot_editor_config->value(QStringLiteral("Controller/motion_controls"),true).toBool();
+    namespace Tracker=OOT3D::Randomizer::ItemTracker;
+    // Tracker preferences are per user, independent of the seed.
+    const auto tracker_settings=[oot_editor_config](bool save) {
+        const auto sync=[&](const char* label,std::atomic<int>& setting,int initial,int low,int high) {
+            const auto key=QStringLiteral("ItemTracker/")+QString::fromLatin1(label);
+            if(save)oot_editor_config->setValue(key,setting.load());
+            else setting=std::clamp(oot_editor_config->value(key,initial).toInt(),low,high);
+        };
+        if(save)oot_editor_config->setValue("ItemTracker/enabled",Tracker::enabled.load());
+        else Tracker::enabled=oot_editor_config->value("ItemTracker/enabled",false).toBool();
+        sync("Icon size",Tracker::size,36,25,128);
+        sync("Icon spacing",Tracker::spacing,12,-5,50);
+        sync("Item counts",Tracker::ammo_mode,1,0,3);
+        for(unsigned i=0;i<Tracker::SectionCount;++i)sync(Tracker::SectionNames[i],Tracker::sections[i],i!=Tracker::Dungeons,0,2);
+    };
+    tracker_settings(false);
     namespace Aim=OOT3D::FirstPersonAim;
     const auto aim_setting=[&](const char* key,float fallback,float low,float high) {
         bool ok=false;
@@ -2399,7 +2416,8 @@ void GMainWindow::ConnectWidgetEvents() {
     Aim::mouse_sensitivity=aim_setting("Controller/aim_mouse_sensitivity",1,.05f,4);
     Aim::mouse_enabled=oot_editor_config->value("Controller/aim_mouse",false).toBool();
     Aim::shoulder_fire=oot_editor_config->value("Controller/shoulder_fire",false).toBool();
-    const auto save_game_controls=[oot_editor_config] {
+    const auto save_game_controls=[oot_editor_config,tracker_settings] {
+        if(Tracker::dirty.exchange(false)){tracker_settings(true);oot_editor_config->sync();}
         using namespace OOT3D::GameControlOptions;
         if(!dirty.exchange(false))return;
         oot_editor_config->setValue("Controller/aim_sensitivity",Aim::sensitivity.load());
