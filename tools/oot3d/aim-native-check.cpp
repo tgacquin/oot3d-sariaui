@@ -2,6 +2,7 @@
 // Execute the native view-only refresh, including its look-at math and epilogue.
 #include "oot3d/interpolation.h"
 #include "oot3d/interpolation_replay.h"
+#include "oot3d/first_person_aim.h"
 #include "dynarmic/interface/A32/a32.h"
 #include <cassert>
 #include <cstring>
@@ -10,11 +11,13 @@
 #include <vector>
 using namespace OOT3D;
 using namespace OOT3D::Interpolation;
+namespace Aim=OOT3D::FirstPersonAim;
 struct Env : Dynarmic::A32::UserCallbacks {
     static constexpr U32 Play=0x900000,View=Play+0x188,Stack=0xe00000,Stop=0xf00000;
     std::vector<unsigned char> bytes=std::vector<unsigned char>(0x1000000);
     Dynarmic::A32::Jit* cpu{};
     Hook hook;
+    Aim::State aim;
     bool patched=true;
     unsigned captures=0;
     std::uint64_t ticks{};
@@ -28,8 +31,9 @@ struct Env : Dynarmic::A32::UserCallbacks {
     std::optional<U32> Read(U32 a) {if(a+4>bytes.size())return {};return Get<U32>(a);}
     void Write(U32 a,U32 v) {Put(a,v);}
     std::optional<U32> MemoryReadCode(U32 a) override {
-        if(a==Stop)return 0xef000000;
-        return patched?Instruction(a,Get<U32>(a)):Get<U32>(a);
+        if(a==Stop || a==0x2c04fc)return 0xef000000;
+        const auto word=Get<U32>(a);
+        return patched?Aim::Instruction(a,Instruction(a,word)):word;
     }
     std::uint8_t MemoryRead8(U32 a) override {return Get<std::uint8_t>(a);}
     std::uint16_t MemoryRead16(U32 a) override {return Get<std::uint16_t>(a);}
@@ -49,8 +53,28 @@ struct Env : Dynarmic::A32::UserCallbacks {
     std::uint64_t GetTicksRemaining() override {return ticks;}
     void CallSVC(U32 svc) override {
         if(!svc){cpu->HaltExecution();return;}
+        if(svc>=Aim::FirstSVC && svc<Aim::FirstSVC+Aim::Sites.size()) {
+            const auto step=svc-Aim::FirstSVC;
+            if(step==Aim::PitchInput || step==Aim::YawInput)
+                cpu->ExtRegs()[0]=Aim::ReadAimAxis(step,cpu->Regs()[0],true,[&](U32 a){return Get<U32>(a);});
+            else aim.Apply(step,cpu->Regs(),now,true);
+            return;
+        }
         assert(svc==RefreshSVC);++captures;
         hook.Capture(*this,cpu->Regs(),now,true);
+    }
+    std::array<int,2> Turn(float raw,float filtered) {
+        constexpr U32 actor=0xa00000,pad=0xb00000;
+        Write(actor+0x29c8,pad);
+        for(auto axis:{0x20,0x24}) {
+            Put<float>(pad+axis,raw);
+            Put<float>(pad+axis+8,filtered);
+        }
+        Put<std::int16_t>(actor+0x48,0);Put<std::int16_t>(actor+0x4a,0);
+        auto& r=cpu->Regs();r[1]=actor;r[13]=Stack;r[15]=0x2c036c;
+        cpu->SetCpsr(0x10);cpu->SetFpscr(0);cpu->ClearHalt();ticks=100000;now+=33333;cpu->Run();
+        assert(ticks && r[15]==0x2c0500);
+        return {Get<std::int16_t>(actor+0x48),Get<std::int16_t>(actor+0x4a)};
     }
     void Setup(const Matrix& camera,const Matrix& lens) {
         Write(PauseMenu::UI+0xc,Play);Write(PauseMenu::UI+0x24,0);
@@ -144,6 +168,20 @@ int main(int argc,char** argv) {
             ++checked;if(mode==6 || mode==11)++aiming;
         }
     }
+    assert(Aim::CodeMatches(e));
+    const std::array<int,2> still{};
+    Aim::acceleration=50;Aim::deceleration=50;
+    const auto full=e.Turn(60,60),reverse=e.Turn(-60,-60),stock=e.Turn(60,12);
+    assert(full[0] && full[1] && full!=stock);
+    Aim::acceleration=0;Aim::deceleration=0;
+    assert(e.Turn(60,12)==full);       // First tick of a push.
+    assert(e.Turn(-60,30)==reverse);   // Reverse while the filtered input still points forward.
+    assert(e.Turn(0,-30)==still);      // Release while the filtered input is still moving.
+    Aim::deceleration=50;
+    assert(e.Turn(60,12)==full && e.Turn(0,30)!=still);
+    Aim::acceleration=50;Aim::deceleration=0;
+    assert(e.Turn(60,12)==stock && e.Turn(0,-30)==still);
+    std::cout<<"Native pitch and yaw: immediate push, reversal and release, independent smoothing controls passed\n";
     std::cout<<"Native view refresh: identical ARM registers/flags/memory, retained lenses, current aiming sample, strict mismatch checks passed";
     if(checked)std::cout<<"; capture fixtures "<<checked<<", aiming "<<aiming<<", midpoints "<<paired
                         <<", preserved transition mismatches "<<mismatched;

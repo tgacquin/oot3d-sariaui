@@ -45,6 +45,7 @@
 #include "oot3d/camera_transition_diagnostics.h"
 #include "oot3d/interpolation.h"
 #include "oot3d/first_person_diagnostics.h"
+#include "oot3d/first_person_aim.h"
 #include "oot3d/interpolation_pose.h"
 #include "oot3d/orbit_camera.h"
 #include "oot3d/dialogue_camera.h"
@@ -138,6 +139,35 @@ static bool DrawSoftBackdrop(HUD::AmmoBackdrop& b) {
     if(ImGui::Button("Reset backdrop")){b={};changed=true;}
     ImGui::EndDisabled();
     return changed;
+}
+
+static bool DrawAimToggle(PlayerDefaultsDraft* defaults,const char* label,const char* key,std::atomic<bool>& setting) {
+    bool value=defaults?defaults->value(key,false).toBool():setting.load();
+    if(ImGui::Checkbox(label,&value)) {
+        if(defaults)defaults->setValue(key,value);
+        else {setting=value;GameControlOptions::dirty=true;}
+    }
+    return value;
+}
+
+static void DrawFirstPersonAimSettings(PlayerDefaultsDraft* defaults) {
+    namespace Aim=FirstPersonAim;
+    const auto aim_slider=[&](const char* label,const char* key,std::atomic<float>& setting,
+                              float initial,float low,float high,const char* format) {
+        float value=defaults?defaults->value(key,initial).toFloat():setting.load();
+        if(ImGui::SliderFloat(label,&value,low,high,format,ImGuiSliderFlags_AlwaysClamp)) {
+            if(defaults)defaults->setValue(key,value);
+            else {setting=value;GameControlOptions::dirty=true;}
+        }
+    };
+    ImGui::SeparatorText("First-person aiming");
+    aim_slider("Stick sensitivity","Controller/aim_sensitivity",Aim::sensitivity,1,.25f,3,"%.2fx");
+    aim_slider("Stick acceleration smoothing","Controller/aim_acceleration",Aim::acceleration,50,0,100,"%.0f%%");
+    aim_slider("Stick deceleration smoothing","Controller/aim_deceleration",Aim::deceleration,50,0,100,"%.0f%%");
+#ifndef __ANDROID__
+    if(DrawAimToggle(defaults,"Enable mouse aiming","Controller/aim_mouse",Aim::mouse_enabled))
+        aim_slider("Mouse sensitivity","Controller/aim_mouse_sensitivity",Aim::mouse_sensitivity,1,.05f,4,"%.2fx");
+#endif
 }
 
 static void DrawPlayerCameraSettings(PlayerDefaultsDraft* defaults = nullptr) {
@@ -825,6 +855,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                 }
                 if (player && ImGui::BeginTabItem("Camera")) {
                     DrawPlayerCameraSettings(defaults);
+                    DrawFirstPersonAimSettings(defaults);
                     ImGui::EndTabItem();
                 }
                 if (player && !defaults && ImGui::BeginTabItem("HUD")) {
@@ -1127,6 +1158,9 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                         }
                     }
                     if(ImGui::IsItemHovered())ImGui::SetTooltip("Swaps targeting, shielding, item slots and menu navigation. Button prompts follow the swap.");
+                    DrawAimToggle(defaults,shoulders?"Fire with ZR while aiming###shoulder_fire":"Fire with R while aiming###shoulder_fire",
+                               "Controller/shoulder_fire",FirstPersonAim::shoulder_fire);
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip("Hold to draw the current weapon and release to fire. The other shoulder keeps its assigned item.");
                     bool swapped=defaults ? defaults->value("Controller/swap_start_select",false).toBool() : ControlSwap::enabled.load();
                     if(ImGui::Checkbox("Swap Start and Select",&swapped)) {
                         if(defaults) defaults->setValue("Controller/swap_start_select",swapped);
@@ -1169,6 +1203,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                 }
                 if (!player && ImGui::BeginTabItem("Camera")) {
                     DrawCameraSettings(true);
+                    DrawFirstPersonAimSettings(defaults);
                     if(ImGui::CollapsingHeader("Dialogue transitions")) {
                         bool mm_style=DialogueCamera::mm_style.load();
                         if(ImGui::Checkbox("MM-style dialogue camera",&mm_style)) {

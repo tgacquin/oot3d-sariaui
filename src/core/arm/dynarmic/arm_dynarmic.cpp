@@ -20,6 +20,7 @@
 #include "oot3d/title_hooks.h"
 #include "oot3d/title_prompt.h"
 #include "oot3d/input.h"
+#include "oot3d/first_person_aim.h"
 #include "oot3d/hud_hooks.h"
 #include "oot3d/dpad_hud.h"
 #include "oot3d/screen_model_hooks.h"
@@ -212,6 +213,7 @@ static_assert([] {
         {Interpolation::RefreshSVC,1},
         {QOL::FirstSVC,QOL::Sites.size()},
         {ArrowCycle::SVC,1},
+        {FirstPersonAim::FirstSVC,FirstPersonAim::Sites.size()},
         {SunReadbackProbe::FirstSVC,2},
         {Difficulty::FirstSVC,Difficulty::Sites.size()},
         {Rumble::FirstSVC,Rumble::Sites.size()},
@@ -406,6 +408,7 @@ class DynarmicUserCallbacks final : public Dynarmic::A32::UserCallbacks {
     OOT3D::PauseDescription::Hook oot_description;
     OOT3D::Shops::UpdateHook oot_shop_description;
     OOT3D::PauseFramerate::Hook oot_pause_framerate;
+    OOT3D::FirstPersonAim::State oot_first_person_aim;
     OOT3D::ArrowCycle::Hook oot_arrow_cycle;
     OOT3D::Randomizer::TradeItems::Hook oot_trade_items;
     OOT3D::Ocarina::Hook oot_ocarina;
@@ -811,6 +814,12 @@ public:
                 if(OOT3D::SunReadbackProbe::rejected.fetch_add(1)==0)
                     LOG_WARNING(Core_ARM11,"OoT sun-readback verification: unsupported native code at {:08X}",vaddr);
             }
+        }
+        if(instruction && OOT3D::FirstPersonAim::Instruction(vaddr,*instruction)!=*instruction) {
+            const auto process=parent.system.Kernel().GetCurrentProcess();
+            struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}} code{memory};
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) && OOT3D::FirstPersonAim::CodeMatches(code))
+                return OOT3D::FirstPersonAim::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::ArrowCycle::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
@@ -2460,6 +2469,17 @@ public:
             oot_sun_probe.Handle(guest,parent.jit->Regs(),swi-OOT3D::SunReadbackProbe::FirstSVC,
                 OOT3D::SunReadbackProbe::Now(),OOT3D::SunVisibility::enabled.load(),
                 OOT3D::Interpolation::guest_frames.load(),OOT3D::Interpolation::generation.load());
+            return;
+        }
+        if(swi>=OOT3D::FirstPersonAim::FirstSVC && swi<OOT3D::FirstPersonAim::FirstSVC+OOT3D::FirstPersonAim::Sites.size()) {
+            namespace Aim=OOT3D::FirstPersonAim;
+            const unsigned step=swi-Aim::FirstSVC;
+            const bool live=OOT3D::OrbitCamera::input_allowed && !OOT3D::visible;
+            if(step==Aim::PitchInput || step==Aim::YawInput)
+                parent.jit->ExtRegs()[0]=Aim::ReadAimAxis(step,parent.jit->Regs()[0],live,
+                    [&](u32 address){return memory.Read32(address);});
+            else oot_first_person_aim.Apply(step,parent.jit->Regs(),
+                parent.system.CoreTiming().GetGlobalTimeUs().count(),live);
             return;
         }
         if(swi==OOT3D::ArrowCycle::SVC) {

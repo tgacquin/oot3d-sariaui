@@ -16,6 +16,7 @@
 class QKeyEvent;
 class QTouchEvent;
 
+class RelativeAimMouse;
 class GRenderWindow;
 
 namespace Core {
@@ -184,6 +185,14 @@ signals:
     void MouseActivity();
 
 private:
+#ifdef ENABLE_OOT3D_PRESENTATION
+    std::unique_ptr<RelativeAimMouse> aim_mouse;
+    bool attempted_aim_mouse{};
+    bool oot_game_cursor{};
+    void UpdateGameCursor();
+    void UpdateAimMouse();
+    void ReleaseAimMouse();
+#endif
 #ifdef ENABLE_MM3D_GAME_FOLDER
     u32 settings_touch_x{},settings_touch_y{};
 #endif

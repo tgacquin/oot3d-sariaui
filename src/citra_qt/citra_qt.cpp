@@ -43,6 +43,7 @@
 #include "oot3d/minimap_control.h"
 #include "oot3d/control_swap.h"
 #include "oot3d/game_control_options.h"
+#include "oot3d/first_person_aim.h"
 #include "oot3d/remote_names_layout.h"
 #include "oot3d/input.h"
 #include "oot3d/dpad_input.h"
@@ -2386,9 +2387,27 @@ void GMainWindow::ConnectWidgetEvents() {
     OOT3D::GameControlOptions::hold_targeting=oot_editor_config->value(QStringLiteral("Controller/hold_targeting"),true).toBool();
     OOT3D::GameControlOptions::invert_camera_y=oot_editor_config->value(QStringLiteral("Controller/invert_camera_y"),false).toBool();
     OOT3D::GameControlOptions::motion_controls=oot_editor_config->value(QStringLiteral("Controller/motion_controls"),true).toBool();
+    namespace Aim=OOT3D::FirstPersonAim;
+    const auto aim_setting=[&](const char* key,float fallback,float low,float high) {
+        bool ok=false;
+        const float value=oot_editor_config->value(key,fallback).toFloat(&ok);
+        return ok && std::isfinite(value)?std::clamp(value,low,high):fallback;
+    };
+    Aim::sensitivity=aim_setting("Controller/aim_sensitivity",1,.25f,3);
+    Aim::acceleration=aim_setting("Controller/aim_acceleration",50,0,100);
+    Aim::deceleration=aim_setting("Controller/aim_deceleration",50,0,100);
+    Aim::mouse_sensitivity=aim_setting("Controller/aim_mouse_sensitivity",1,.05f,4);
+    Aim::mouse_enabled=oot_editor_config->value("Controller/aim_mouse",false).toBool();
+    Aim::shoulder_fire=oot_editor_config->value("Controller/shoulder_fire",false).toBool();
     const auto save_game_controls=[oot_editor_config] {
         using namespace OOT3D::GameControlOptions;
         if(!dirty.exchange(false))return;
+        oot_editor_config->setValue("Controller/aim_sensitivity",Aim::sensitivity.load());
+        oot_editor_config->setValue("Controller/aim_acceleration",Aim::acceleration.load());
+        oot_editor_config->setValue("Controller/aim_deceleration",Aim::deceleration.load());
+        oot_editor_config->setValue("Controller/aim_mouse_sensitivity",Aim::mouse_sensitivity.load());
+        oot_editor_config->setValue("Controller/aim_mouse",Aim::mouse_enabled.load());
+        oot_editor_config->setValue("Controller/shoulder_fire",Aim::shoulder_fire.load());
         oot_editor_config->setValue(QStringLiteral("Controller/hold_targeting"),hold_targeting.load());
         oot_editor_config->setValue(QStringLiteral("Controller/invert_camera_y"),invert_camera_y.load());
         oot_editor_config->setValue(QStringLiteral("Controller/motion_controls"),motion_controls.load());

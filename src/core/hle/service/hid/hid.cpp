@@ -4,6 +4,8 @@
 
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "oot3d/orbit_camera.h"
+#include "oot3d/first_person_aim.h"
+#include "oot3d/shoulder_fire.h"
 #include "oot3d/camera_transition_diagnostics.h"
 #include "oot3d/gyro_aim.h"
 #include "oot3d/pause_input.h"
@@ -78,6 +80,8 @@ void Module::serialize(Archive& ar, const unsigned int file_version) {
         OOT3D::Interpolation::generation.fetch_add(1);
         OOT3D::QOL::Reset();
         OOT3D::ItemEquip::input={};
+        OOT3D::FirstPersonAim::firing={};
+        OOT3D::FirstPersonAim::last_aim_us=-1;
         OOT3D::ItemUse::input={};
         OOT3D::PauseMenu::menu_input={};
         OOT3D::DPad::input={};
@@ -236,6 +240,11 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         }
 #endif
         OOT3D::ControlSwap::shoulder_input.Filter(state.hex,triggers,orbit_live);
+        namespace Aim=OOT3D::FirstPersonAim;
+        const bool allow_fire=orbit_live && Aim::shoulder_fire && !OOT3D::visible &&
+            OOT3D::DPad::CodeMatches(guest);
+        const auto slot=allow_fire && ((state.hex&0x100) || Aim::firing.captured)?Aim::Shoulder::HeldSlot(guest):5u;
+        Aim::firing.Route(slot,allow_fire,state.hex,triggers);
         OOT3D::ControlSwap::input.Filter(state.hex,orbit_live &&
             OOT3D::TitleScreen::Pointer(play,0x104) &&
             (guest.Read(play+0x100).value_or(0)&255)==3 && OOT3D::DPad::CodeMatches(guest),
@@ -397,6 +406,16 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         s16 circle_pad_y = (circle_pad_new_y +
                             std::accumulate(circle_pad_old_y.begin(), circle_pad_old_y.end(), 0)) /
                            CIRCLE_PAD_AVERAGING;
+#ifdef ENABLE_OOT3D_PRESENTATION
+        namespace Aim=OOT3D::FirstPersonAim;
+        const auto aim_time=Aim::last_aim_us.load();
+        const auto elapsed=system.CoreTiming().GetGlobalTimeUs().count()-aim_time;
+        if(orbit_live && !OOT3D::visible && aim_time>=0 && elapsed>=0 && elapsed<40000) {
+            const float rise=Aim::acceleration.load(),fall=Aim::deceleration.load();
+            circle_pad_x=Aim::CirclePadSample(circle_pad_new_x,circle_pad_x,rise,fall);
+            circle_pad_y=Aim::CirclePadSample(circle_pad_new_y,circle_pad_y,rise,fall);
+        }
+#endif
         circle_pad_old_x.erase(circle_pad_old_x.begin());
         circle_pad_old_x.push_back(circle_pad_new_x);
         circle_pad_old_y.erase(circle_pad_old_y.begin());

@@ -4,8 +4,12 @@
 
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "oot3d/texture_picker.h"
+#include "oot3d/first_person_aim.h"
+#include "citra_qt/util/relative_aim_mouse.h"
+#include <QTimer>
 #include "oot3d/input.h"
 #include "oot3d/player_mode.h"
+#include "oot3d/region.h"
 #include "oot3d/name_typing.h"
 #include "oot3d/settings.h"
 #include "core/hle/service/cfg/cfg.h"
@@ -502,6 +506,19 @@ GRenderWindow::GRenderWindow(QWidget* parent_, EmuThread* emu_thread_, Core::Sys
     layout->setContentsMargins(0, 0, 0, 0);
     setLayout(layout);
 
+#ifdef ENABLE_OOT3D_PRESENTATION
+    if(!is_secondary_) {
+        auto* timer=new QTimer(this);
+        connect(timer,&QTimer::timeout,this,[this,timer] {
+            UpdateAimMouse();
+            UpdateGameCursor();
+            const bool interactive=OOT3D::FirstPersonAim::mouse_enabled || OOT3D::visible;
+            const int interval=aim_mouse?8:interactive?16:250;
+            if(timer->interval()!=interval)timer->setInterval(interval);
+        });
+        timer->start(16);
+    }
+#endif
     this->setMouseTracking(true);
     strict_context_required = QGuiApplication::platformName() == QStringLiteral("wayland") ||
                               QGuiApplication::platformName() == QStringLiteral("wayland-egl");
@@ -510,7 +527,51 @@ GRenderWindow::GRenderWindow(QWidget* parent_, EmuThread* emu_thread_, Core::Sys
     connect(this, &GRenderWindow::FirstFrameDisplayed, parent, &GMainWindow::OnLoadComplete);
 }
 
-GRenderWindow::~GRenderWindow() = default;
+GRenderWindow::~GRenderWindow() {
+#ifdef ENABLE_OOT3D_PRESENTATION
+    ReleaseAimMouse();
+#endif
+}
+
+#ifdef ENABLE_OOT3D_PRESENTATION
+void GRenderWindow::UpdateGameCursor() {
+    if (!oot_game_cursor || !child_widget) return;
+    // Give the render surface its own cursor so Azahar's mouse-activity
+    // handler can still reveal the pointer over the rest of the window.
+    const auto shape = !is_secondary && OOT3D::visible.load() ? Qt::ArrowCursor : Qt::BlankCursor;
+    if (!child_widget->testAttribute(Qt::WA_SetCursor) || child_widget->cursor().shape() != shape)
+        child_widget->setCursor(shape);
+}
+
+void GRenderWindow::UpdateAimMouse() {
+    namespace Aim = OOT3D::FirstPersonAim;
+    const auto aim_us = Aim::last_mouse_tick.load();
+    const auto frame_us = Aim::WallTime();
+    if (!Aim::mouse_enabled.load() || OOT3D::visible.load() || !emu_thread ||
+        !emu_thread->IsRunning() || !isActiveWindow() || QApplication::activePopupWidget() ||
+        QApplication::activeModalWidget() ||
+        !child_widget || !child_widget->isVisible() || aim_us < 0 ||
+        std::abs(frame_us - aim_us) > Aim::SessionGapUs) {
+        ReleaseAimMouse();
+        return;
+    }
+    if (!attempted_aim_mouse) {
+        attempted_aim_mouse = true;
+        aim_mouse = RelativeAimMouse::Capture(*child_widget, window_info.display_connection, window_info.render_surface);
+        if (aim_mouse) {
+            Aim::mouse.Capture(true);
+        } else LOG_WARNING(Input, "Could not capture relative mouse input for first-person aiming");
+    }
+    if (aim_mouse) aim_mouse->Poll();
+}
+
+void GRenderWindow::ReleaseAimMouse() {
+    attempted_aim_mouse = false;
+    if (!aim_mouse) return;
+    OOT3D::FirstPersonAim::mouse.Capture(false);
+    aim_mouse.reset();
+}
+#endif
 
 void GRenderWindow::MakeCurrent() {
     main_context->MakeCurrent();
@@ -613,6 +674,8 @@ void GRenderWindow::keyPressEvent(QKeyEvent* event) {
     if (!is_secondary && (event->key() >= Qt::Key_F1 && event->key() <= (OOT3D::IsPlayerBuild() ? Qt::Key_F2 : Qt::Key_F3)) && OOT3D::available.load()) {
         OOT3D::HandleSettingsFunctionKey(event->key() - Qt::Key_F1 + 1, event->isAutoRepeat());
         if (!event->isAutoRepeat()) {
+            if (OOT3D::visible.load()) ReleaseAimMouse();
+            UpdateGameCursor();
             TouchReleased();
             InputCommon::GetMotionEmu()->EndTilt();
         }
@@ -623,7 +686,10 @@ void GRenderWindow::keyPressEvent(QKeyEvent* event) {
         OotEditorKey(event,true);
         if (!OOT3D::text_input.load()) {
             if (!OOT3D::IsPlayerBuild() && OOT3D::settings_view.load()==OOT3D::SettingsView::Editor && event->key() == Qt::Key_C && !event->isAutoRepeat()) OOT3D::Textures::Start();
-            if (event->key() == Qt::Key_Escape) OOT3D::visible = false;
+            if (event->key() == Qt::Key_Escape) {
+                OOT3D::visible = false;
+                UpdateGameCursor();
+            }
         }
         event->accept();
         return;
@@ -722,6 +788,7 @@ void GRenderWindow::mousePressEvent(QMouseEvent* event) {
 
 void GRenderWindow::mouseMoveEvent(QMouseEvent* event) {
 #ifdef ENABLE_OOT3D_PRESENTATION
+    if(aim_mouse && !OOT3D::visible) {event->accept();return;}
     if (!is_secondary) {
         const auto [x, y] = ScaleTouch(event->position());
         if (OOT3D::Pointer(x, y, -1, false)) {
@@ -882,6 +949,7 @@ bool GRenderWindow::event(QEvent* event) {
 void GRenderWindow::focusOutEvent(QFocusEvent* event) {
     QWidget::focusOutEvent(event);
 #ifdef ENABLE_OOT3D_PRESENTATION
+    ReleaseAimMouse();
     OOT3D::NameTyping::Clear();
 #endif
     if (auto* keyboard = InputCommon::GetKeyboard(); keyboard) {
@@ -901,6 +969,10 @@ void GRenderWindow::resizeEvent(QResizeEvent* event) {
 }
 
 bool GRenderWindow::InitRenderTarget() {
+#ifdef ENABLE_OOT3D_PRESENTATION
+    ReleaseAimMouse();
+    if(!is_secondary)OOT3D::FirstPersonAim::last_mouse_tick=-1;
+#endif
     {
         // Create a dummy render widget so that Qt
         // places the render window at the correct position.
@@ -965,6 +1037,10 @@ bool GRenderWindow::InitRenderTarget() {
 }
 
 void GRenderWindow::ReleaseRenderTarget() {
+#ifdef ENABLE_OOT3D_PRESENTATION
+    ReleaseAimMouse();
+    if(!is_secondary)OOT3D::FirstPersonAim::last_mouse_tick=-1;
+#endif
     if (child_widget) {
         layout()->removeWidget(child_widget);
         child_widget->deleteLater();
@@ -1084,9 +1160,20 @@ void GRenderWindow::InitializeSoftware() {
 
 void GRenderWindow::OnEmulationStarting(EmuThread* emu_thread) {
     this->emu_thread = emu_thread;
+#ifdef ENABLE_OOT3D_PRESENTATION
+    u64 title_id{};
+    system.GetAppLoader().ReadProgramId(title_id);
+    oot_game_cursor = OOT3D::Region::Supported(title_id) && OOT3D::available.load();
+    UpdateGameCursor();
+#endif
 }
 
 void GRenderWindow::OnEmulationStopping() {
+#ifdef ENABLE_OOT3D_PRESENTATION
+    ReleaseAimMouse();
+    if (oot_game_cursor && child_widget) child_widget->unsetCursor();
+    oot_game_cursor = false;
+#endif
     emu_thread = nullptr;
 }
 
