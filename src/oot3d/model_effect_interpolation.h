@@ -7,7 +7,7 @@ namespace OOT3D::Interpolation::ModelEffects {
 using UV=std::array<std::array<float,4>,4>;
 using Colors=std::array<std::array<float,4>,6>;
 inline constexpr std::array<unsigned,4> Rows{10,11,14,15};
-enum Kind : unsigned {None,FireMouth,FireBreath,ElectricArc,ElectricSpark,Biri,Syabom};
+enum Kind : unsigned {None,FireMouth,FireBreath,ElectricArc,ElectricSpark,Biri,Syabom,MirrorBeam};
 template<class Regs> Kind Candidate(const Regs& r) {
     const auto& t=r.texturing;const auto& m=r.framebuffer.output_merger;
     if(unsigned(r.pipeline.triangle_topology.Value())!=3 || r.vs.GetRegisterForAttribute(0)!=0 ||
@@ -36,6 +36,9 @@ template<class Regs> Kind Candidate(const Regs& r) {
            t.tev_stage1.sources_raw==0x0eef0e1f && t.tev_stage1.ops_raw==0x10000)return ElectricSpark;
     }
     if(fmt!=7 || r.vs.GetRegisterForAttribute(1)!=1 || r.vs.GetRegisterForAttribute(2)!=3)return None;
+    if(n==36 && w==8 && h==256 && !t.main_config.texture1_enable &&
+       t.tev_stage0.sources_raw==0x0e300e3e && t.tev_stage0.ops_raw==0x10001 &&
+       t.tev_stage1.sources_raw==0x0eef0e1f && t.tev_stage1.ops_raw==0x10000)return MirrorBeam;
     if(n==72 && w==64 && h==128 && !t.main_config.texture1_enable &&
        t.tev_stage0.sources_raw==0x0ee00e33 && t.tev_stage0.ops_raw==0x10001 &&
        t.tev_stage1.sources_raw==0x0e1f0eef && t.tev_stage1.ops_raw==1)return ElectricArc;

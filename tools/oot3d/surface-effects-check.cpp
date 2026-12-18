@@ -2,6 +2,8 @@
 #include "oot3d/surface_effects.h"
 #include "oot3d/waterfall_interpolation.h"
 #include "oot3d/fairy_glow_interpolation.h"
+#include "oot3d/mirror_shield_interpolation.h"
+#include "oot3d/model_effect_interpolation.h"
 #include "video_core/pica/regs_internal.h"
 #include <cassert>
 #include <iostream>
@@ -492,9 +494,97 @@ void GroundFlakeCheck(const char* path, bool stalchild) {
         }
     }
 }
+void MirrorShieldFixture() {
+    using namespace OOT3D::Interpolation::MirrorShield;
+    History history;
+    Key key{1,2,3,4,5};
+    Sample a,b;
+    // A quarter turn around the same world point (1000, 0, 0).
+    a.projection[0]={Scale,0,0,-1000*Scale};
+    a.projection[1][1]=a.projection[2][2]=Scale;
+    b.projection[0]={0,0,Scale,0};
+    b.projection[1][1]=Scale;
+    b.projection[2]={-Scale,0,0,1000*Scale};
+    assert(!history.Apply(1,key,a));
+    assert(!history.Apply(2,key,Sample{}));
+    const auto mid=history.Apply(2,key,b);assert(mid);
+    const auto& p=mid->projection;
+    assert(std::abs(p[0][0]-Scale/std::sqrt(2.))<1e-8 && std::abs(p[0][0]-p[0][2])<1e-8);
+    for(unsigned r=0;r<3;++r)assert(std::abs(1000*p[r][0]+p[r][3])<1e-8);
+    ++key[4];assert(!history.Apply(3,key,a)); // Camera cut.
+    assert(!history.Apply(5,key,b)); // Missing frame.
+    a.projection[0][3]=0;assert(!history.Apply(6,key,a)); // Teleport.
+}
+void MirrorShieldCheck(const char* path) {
+    using namespace OOT3D::Interpolation;
+    QFile file(path);assert(file.open(QIODevice::ReadOnly));
+    const auto json=QJsonDocument::fromJson(file.readAll()).object();
+    assert(!json["truncated"].toBool() && json["dropped_draws"].toInt()==0);
+    for(float phase:{.25f,.5f,.75f}) {
+        sample_fraction=phase;
+        MirrorShield::History light;
+        ModelEffects::History beams;
+        unsigned pairs=0,receivers=0,beam_pairs=0;
+        struct Receiver {
+            std::uint64_t last{};
+            MirrorShield::Sample current{};
+            std::optional<MirrorShield::Sample> shared;
+        };
+        std::map<MirrorShield::Key,Receiver> by_texture;
+        for(const auto value:json["draws"].toArray()) {
+            const auto d=value.toObject();const auto regs=Regs(d);
+            const auto frame=std::uint64_t(d["frame"].toInteger());
+            const auto u=d["uniforms_f"].toArray();
+            const auto matrix=[&](unsigned row) {
+                auto m=Math::Identity();
+                for(unsigned r=0;r<3;++r)for(unsigned c=0;c<4;++c)m[r][c]=u[row+r].toArray()[c].toDouble();
+                return m;
+            };
+            const unsigned epoch=d["generation"].toInt(),scene=d["scene"].toInt();
+            if(MirrorShield::Candidate(regs)) {
+                const MirrorShield::Sample now{matrix(14),float(regs.texturing.tev_stage1.const_color>>24)/255.f};
+                const MirrorShield::Key key{regs.texturing.texture1.GetPhysicalAddress(),epoch,scene,0,0};
+                const auto out=light.Apply(frame,key,now);
+                if(now.projection==Math::Identity()) {assert(!out);continue;}
+                auto& [last,current,shared]=by_texture[key];
+                if(last!=frame) {
+                    assert(bool(out)==(last+1==frame));
+                    const auto previous=current;current=now;last=frame;shared=out;
+                    if(out) {
+                        ++pairs;
+                        const auto a=Pose::InverseBone(previous.projection),b=Pose::InverseBone(current.projection);
+                        const auto mid=Pose::InverseBone(out->projection);
+                        assert(a && b && mid);
+                        for(unsigned i=0;i<3;++i)
+                            assert(std::abs((*mid)[i][3]-std::lerp((*a)[i][3],(*b)[i][3],phase))<1e-5);
+                        assert(std::abs(out->intensity-std::lerp(previous.intensity,current.intensity,phase))<1e-6);
+                    }
+                }
+                assert(bool(shared)==bool(out));
+                if(out) {
+                    assert(shared->projection==out->projection && shared->intensity==out->intensity);
+                    ++receivers;
+                }
+            }
+            if(ModelEffects::Candidate(regs)==ModelEffects::MirrorBeam) {
+                ModelEffects::Sample beam;beam.model=matrix(20);
+                for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)
+                    beam.uv[r][c]=u[ModelEffects::Rows[r]].toArray()[c].toDouble();
+                if(beams.Apply(frame,{unsigned(d["vertex_base"].toInteger()),unsigned(d["index_offset"].toInteger()),
+                    regs.texturing.texture0.GetPhysicalAddress(),0,epoch,scene,0,ModelEffects::MirrorBeam},matrix(76),beam))
+                    ++beam_pairs;
+            }
+        }
+        std::cout<<"Mirror Shield phase "<<phase<<" paired "<<pairs<<" projections, "<<receivers
+                 <<" receivers and "<<beam_pairs<<" beams"<<std::endl;
+        assert(pairs && receivers>pairs && beam_pairs);
+    }
+}
 int main(int argc,char** argv) {
     LakeFogFixture();
     HaloFixture();
+    MirrorShieldFixture();
+    if(argc==3 && std::string_view(argv[1])=="--mirror-shield") {MirrorShieldCheck(argv[2]);return 0;}
     if(argc==3 && std::string_view(argv[1])=="--archery") {ArcheryScoreCheck(argv[2],10.f);return 0;}
     if(argc==3 && std::string_view(argv[1])=="--slingshot") {ArcheryScoreCheck(argv[2],10.f/3);return 0;}
     if(argc==3 && std::string_view(argv[1])=="--pond-ripples") {PondRingCheck(argv[2]);return 0;}

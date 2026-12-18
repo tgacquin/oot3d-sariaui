@@ -16,6 +16,7 @@
 #include "oot3d/surface_effects.h"
 #include "oot3d/song_visual_interpolation.h"
 #include "oot3d/model_effect_interpolation.h"
+#include "oot3d/mirror_shield_interpolation.h"
 #include "oot3d/storm_clouds.h"
 #include "oot3d/waterfall_interpolation.h"
 #include "oot3d/fairy_glow_interpolation.h"
@@ -230,9 +231,10 @@ private:
         OOT3D::Interpolation::FairyGlow::History fairy;
         OOT3D::Interpolation::SongVisual::History songs;
         OOT3D::Interpolation::ModelEffects::History models;
+        OOT3D::Interpolation::MirrorShield::History mirror;
         void Reset() {
             names={};camera.Reset();textboxes.Reset();circle_wipe.Reset();sun_flare={};menu_geometry={};effects.Reset();
-            debris.Reset();waterfall.Reset();fairy.Reset();songs.Reset();models.Reset();
+            debris.Reset();waterfall.Reset();fairy.Reset();songs.Reset();models.Reset();mirror={};
             if(layer)layer->NextFrame();
         }
     };
@@ -258,6 +260,7 @@ private:
     std::optional<OOT3D::Interpolation::FairyGlow::Override> oot_fairy_glow;
     std::optional<OOT3D::Interpolation::SongVisual::Sample> oot_song_visual;
     std::optional<OOT3D::Interpolation::ModelEffects::Sample> oot_model_effect;
+    std::optional<OOT3D::Interpolation::MirrorShield::Sample> oot_mirror;
     vk::DescriptorSet oot_native_texture_set{};
     std::optional<std::array<float,4>> oot_sparkle_color;
     OOT3D::Interpolation::SongVisual::Layer oot_song_visual_layer{};

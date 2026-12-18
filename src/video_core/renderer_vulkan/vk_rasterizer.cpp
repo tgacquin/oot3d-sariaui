@@ -2343,6 +2343,15 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 }
                 oot_pose_override=oot_pose_replay.Select(palette,sample,frame,now,regs.pipeline.num_vertices);
                 if(SurfaceEffects::enabled) {
+                    if(MirrorShield::Candidate(regs)) {
+                        MirrorShield::Sample light;
+                        for(unsigned r=0;r<3;++r)for(unsigned c=0;c<4;++c)
+                            light.projection[r][c]=pica.vs_setup.uniforms.f[MirrorShield::FirstRow+r][c].ToFloat32();
+                        light.intensity=float(regs.texturing.tev_stage1.const_color>>24)/255.f;
+                        oot_mirror=slot.mirror.Apply(frame,{regs.texturing.texture1.GetPhysicalAddress(),
+                            generation.load(),sample.scene,sample.owner,sample.cut_group},light);
+                        if(oot_mirror)fs_data_dirty=true;
+                    }
                     if(const auto kind=ModelEffects::Candidate(regs);kind!=ModelEffects::None) {
                         ModelEffects::Sample visual;visual.model=palette[0];
                         visual.texture=regs.texturing.texture0.GetPhysicalAddress();
@@ -2356,10 +2365,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                             kind==ModelEffects::Biri?0u:visual.texture,
                             regs.texturing.main_config.texture1_enable?regs.texturing.texture1.GetPhysicalAddress():0u,
                             generation.load(),sample.scene,sample.cut_group,unsigned(kind)},camera,visual);
-                        // The single Syabom billboard carries its collision
-                        // squash/shear in this matrix. A rigid actor palette
-                        // must not replace the dedicated deformation sample.
-                        if(oot_model_effect && kind==ModelEffects::Syabom)oot_pose_override.reset();
+                        // These single-matrix effects own their deformation and placement.
+                        if(oot_model_effect && (kind==ModelEffects::Syabom || kind==ModelEffects::MirrorBeam))
+                            oot_pose_override.reset();
                         if(oot_model_effect)fs_data_dirty=true;
                         if(oot_model_effect && oot_model_effect->previous_texture && sample_fraction<1) {
                             auto config=regs.texturing.texture0;
@@ -2440,6 +2448,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
             if(!pica.CanReplayCpuVertices())oot_replay_frame.Fail(ReplayFailure::Cpu);
             else {
                 auto uniforms=pica.vs_setup.uniforms;
+                if(oot_mirror)for(unsigned r=0;r<3;++r)for(unsigned c=0;c<4;++c)
+                    uniforms.f[MirrorShield::FirstRow+r][c]=Pica::f24::FromFloat32(float(oot_mirror->projection[r][c]));
                 if(oot_model_effect) {
                     for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)
                         uniforms.f[ModelEffects::Rows[r]][c]=Pica::f24::FromFloat32(oot_model_effect->uv[r][c]);
@@ -2822,6 +2832,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 viewport.x,viewport.y,viewport.width,viewport.height,FirstPersonDiagnostics::MatrixText(camera),FirstPersonDiagnostics::MatrixText(projection));
         if(oot_song_visual){oot_song_visual.reset();fs_data_dirty=true;}
         if(oot_model_effect){oot_model_effect.reset();fs_data_dirty=true;}
+        if(oot_mirror){oot_mirror.reset();fs_data_dirty=true;}
         if(oot_sparkle_color){oot_sparkle_color.reset();fs_data_dirty=true;}
         if(fs_data.sprite_atlas_blend.x!=0){fs_data.sprite_atlas_blend.x=0;fs_data_dirty=true;}
         oot_fade_alpha_override.reset();
@@ -5472,8 +5483,9 @@ void RasterizerVulkan::UploadUniforms(bool accelerate_draw) {
 
     if (fs_data_dirty || invalidate) {
 #ifdef ENABLE_OOT3D_PRESENTATION
-        if(oot_song_visual || oot_sparkle_color || oot_model_effect) {
+        if(oot_song_visual || oot_sparkle_color || oot_model_effect || oot_mirror) {
             auto replay_fs=fs_data;
+            if(oot_mirror)replay_fs.const_color[1].w=oot_mirror->intensity;
             if(oot_model_effect)for(unsigned r=0;r<6;++r)for(unsigned c=0;c<4;++c)
                 replay_fs.const_color[r][c]=oot_model_effect->colors[r][c];
             if(oot_song_visual)replay_fs.const_color[0].w=oot_song_visual->alpha;
@@ -5522,6 +5534,8 @@ void RasterizerVulkan::UploadUniforms(bool accelerate_draw) {
 #ifdef ENABLE_OOT3D_PRESENTATION
         if(oot_replay_projection)for(unsigned r=0;r<4;++r)for(unsigned c=0;c<4;++c)
             vs_uniforms.f[r][c]=float((*oot_replay_projection)[r][c]);
+        if(oot_mirror)for(unsigned r=0;r<3;++r)for(unsigned c=0;c<4;++c)
+            vs_uniforms.f[OOT3D::Interpolation::MirrorShield::FirstRow+r][c]=float(oot_mirror->projection[r][c]);
         if(oot_waterfall_uv)for(unsigned r=0;r<OOT3D::Interpolation::Waterfall::Rows.size();++r)for(unsigned c=0;c<4;++c)
             vs_uniforms.f[OOT3D::Interpolation::Waterfall::Rows[r]][c]=(*oot_waterfall_uv)[r][c];
         if(oot_model_effect) {
