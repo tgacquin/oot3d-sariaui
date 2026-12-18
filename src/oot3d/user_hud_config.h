@@ -76,6 +76,8 @@ inline Layout ReadHUDLayout(const auto& config) {
     value.overall_opacity=ReadFloat(config,QStringLiteral("UserHUD/overall_opacity"),1,0,1);
     value.minimap_opacity=ReadFloat(config,QStringLiteral("UserHUD/minimap/opacity"),1,0,1);
     value.overall_scale=ReadFloat(config,QStringLiteral("UserHUD/overall_scale"),1,.5f,2);
+    value.textbox_y=ReadFloat(config,QStringLiteral("UserHUD/textboxes/y"),0,-240,240);
+    value.textbox_scale=ReadFloat(config,QStringLiteral("UserHUD/textboxes/scale"),0,-50,100);
     value.counter_distance_offset=ReadFloat(config,QStringLiteral("UserHUD/counter_group/distance_offset"),0,-Layout::MaxCounterDistance,Layout::MaxCounterDistance);
     value.button_scale=ReadFloat(config,QStringLiteral("UserHUD/buttons/group_scale"),0,-90,200);
     value.button_x=ReadFloat(config,QStringLiteral("UserHUD/buttons/group_x"),0,-400,400);
@@ -107,6 +109,8 @@ inline QVariantMap HUDSettings(Layout value, int hd_override) {
     settings.insert(QStringLiteral("UserHUD/overall_opacity"),value.overall_opacity);
     settings.insert(QStringLiteral("UserHUD/minimap/opacity"),value.minimap_opacity);
     settings.insert(QStringLiteral("UserHUD/overall_scale"),value.overall_scale);
+    settings.insert(QStringLiteral("UserHUD/textboxes/y"),value.textbox_y);
+    settings.insert(QStringLiteral("UserHUD/textboxes/scale"),value.textbox_scale);
     settings.insert(QStringLiteral("UserHUD/padding/top"),value.top);
     settings.insert(QStringLiteral("UserHUD/padding/bottom"),value.bottom);
     settings.insert(QStringLiteral("UserHUD/padding/left"),value.left);

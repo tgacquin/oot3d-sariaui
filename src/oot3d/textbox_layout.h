@@ -27,6 +27,11 @@ inline Layout GetLayout() {
     std::scoped_lock lock{layout_mutex};
     return layout;
 }
+inline Layout GetEffectiveLayout() {
+    const auto player=UserHUD::GetLayout();
+    // ScaleBox already scales each pane and its indicator about the plate center.
+    return UserHUD::Apply(GetLayout(),{0,player.textbox_y,player.textbox_scale});
+}
 inline void SetLayout(const Layout& value, bool save = true) {
     std::scoped_lock lock{layout_mutex};
     layout = value;

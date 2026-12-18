@@ -2427,7 +2427,7 @@ public:
                 return;
             }
             OOT3D::ScreenModels::Handle(guest, parent.jit->Regs(),
-                OOT3D::Textboxes::GetLayout(),
+                OOT3D::Textboxes::GetEffectiveLayout(),
                 OOT3D::MinimapControl::LayoutPose(guest,OOT3D::HUD::GetEffectiveLayout()));
             oot_description.close.Capture(guest,parent.jit->Regs()[0],parent.jit->Regs()[1],parent.system.CoreTiming().GetGlobalTimeUs().count());
             OOT3D::TextboxInterpolation::Capture(guest,parent.jit->Regs()[0],parent.jit->Regs()[1]);

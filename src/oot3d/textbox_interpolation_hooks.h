@@ -8,7 +8,7 @@
 
 namespace OOT3D::TextboxInterpolation {
 template<class M> void Capture(M& m,std::uint32_t model,std::uint32_t view) {
-    const auto layout=Textboxes::GetLayout();
+    const auto layout=Textboxes::GetEffectiveLayout();
     if(!Interpolation::Replaying() && !Interpolation::SurfaceCapture::active.load()) {
         bool arrow=false;
         for(unsigned index:{2u,3u}) {

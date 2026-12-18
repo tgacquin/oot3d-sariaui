@@ -40,6 +40,7 @@ struct Layout : std::array<Adjustment, Count>, Padding {
     bool bounce_rupees=false;
     float overall_opacity=1,minimap_opacity=1;
     float button_x=0,button_y=0,button_scale=0;
+    float textbox_y=0,textbox_scale=0;
     static constexpr float MaxCounterDistance=64;
     float counter_distance_offset=0; // Relative to the authored row distance, before scaling.
     float heart_spacing=0; // Extra spacing relative to the authored heart row.
@@ -100,6 +101,8 @@ inline void SetLayout(Layout value,bool save=true) {
     value.button_scale=Clean(value.button_scale,-90,200);
     value.button_x=Clean(value.button_x,-400,400);
     value.button_y=Clean(value.button_y,-240,240);
+    value.textbox_y=Clean(value.textbox_y,-240,240);
+    value.textbox_scale=Clean(value.textbox_scale,-50,100);
     value.counter_distance_offset=Clean(value.counter_distance_offset,-Layout::MaxCounterDistance,Layout::MaxCounterDistance);
     value.heart_spacing=Clean(value.heart_spacing,-28,28);
     value.magic_height=value.magic_height==0?0:Clean(value.magic_height,1,8);

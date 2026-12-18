@@ -169,7 +169,7 @@ template<unsigned PaneIndex> struct BasicState {
         r[2]=r[0]+12;
         const auto settings=Settings();
         if(!pending) {
-            auto box=Textboxes::GetLayout();
+            auto box=Textboxes::GetEffectiveLayout();
             if(PauseMenu::Active(m)) {
                 const auto p=PauseMenu::GetLayout()[PauseMenu::DungeonPage(m)?PauseMenu::DungeonDescription:PauseMenu::Description];
                 box.x=p.x;box.y=p.y;box.scale=p.scale;box.indicator={};

@@ -42,6 +42,8 @@ inline QString ImportPreset(const QString& path, QVariantMap* imported = nullptr
         settings.insert(QStringLiteral("UserHUD/hearts/outlines"), true);
     if (!settings.contains(QStringLiteral("UserHUD/rupees/bounce_digits")))
         settings.insert(QStringLiteral("UserHUD/rupees/bounce_digits"), false);
+    for (const auto& key : {QStringLiteral("UserHUD/textboxes/y"), QStringLiteral("UserHUD/textboxes/scale")})
+        if (!settings.contains(key)) settings.insert(key, 0);
     const auto expected = QJsonObject::fromVariantMap(HUDSettings(Layout{},-1));
     for (auto it = expected.begin(); it != expected.end(); ++it) {
         if (settings.value(it.key()).type() != it.value().type())

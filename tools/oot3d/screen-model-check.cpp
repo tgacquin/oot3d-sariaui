@@ -105,6 +105,23 @@ int main(int argc,char**argv) {
     m.words[Message+0x978]=0;m.words[text+8]=model;run(scaled);
     assert(Near(m.Float(view),1.5f) && Near(m.Float(view+20),1.5f));
     assert(Near(m.Float(view+12),-90) && Near(m.Float(view+28),-137.5f));
+    // Player scale and Y apply to the whole dialogue, independently of overall HUD scale.
+    Textboxes::Layout authored{0,-4.6f,1.05f,{-100,5,1.1f},.83f,-77.5f};
+    Textboxes::SetLayout(authored,false);
+    for(float percent:{-50.f,0.f,25.f,100.f})for(unsigned style:{0u,1u}) {
+        UserHUD::Layout player;player.overall_scale=1.5f;
+        player.textbox_scale=percent;player.textbox_y=-8;
+        UserHUD::SetLayout(player,false);
+        const float factor=.83f*(1+percent/100);
+        const float center_y=195-4.6f-8-(style?77.5f:0);
+        setup(1);m.words[Message+0xf48]=style;
+        run(Textboxes::GetEffectiveLayout());
+        assert(Near(m.Float(view),1.05f*factor));
+        assert(Near(m.Float(view)*200+m.Float(view+12),200));
+        assert(Near(m.Float(view+20)*195+m.Float(view+28),center_y));
+        assert(Textboxes::GetLayout().scale==authored.scale && Textboxes::GetLayout().y==authored.y);
+    }
+    UserHUD::SetLayout({},false);Textboxes::SetLayout({},false);
     setup(1);native=m.words;scaled.scale=0;run(scaled);assert(m.words==native);
     // Unrelated/shared menu text, inactive dialogue, invalid config, missing memory.
     setup(1);m.words[pane+4]=0x10008000;native=m.words;run(box);assert(m.words==native);

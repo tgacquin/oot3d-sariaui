@@ -489,6 +489,7 @@ int main() {
     assert(authored.reposition_area_titles && authored.area_title_y==-48 && authored.area_title_scale==1);
     auto scaled=UserHUD::GetLayout();scaled.overall_opacity=.5f;scaled.minimap_opacity=.25f;scaled.overall_scale=1.375f;scaled.button_x=12.5f;scaled.button_y=-7.25f;UserHUD::SetLayout(scaled,false);
     scaled.counter_distance_offset=7.5f;
+    scaled.textbox_scale=15;scaled.textbox_y=-12.5f;
     scaled.bounce_rupees=true;
     scaled[UserHUD::CounterGroup]={12,-4,20};UserHUD::SetLayout(scaled,false);
     UserHUD::SaveConfig(config);config.sync();
@@ -508,6 +509,8 @@ int main() {
     assert(restored.button_scale==50 && restored[UserHUD::XButton].x==7);
     assert(Same(restored[UserHUD::CounterGroup],scaled[UserHUD::CounterGroup]));
     assert(restored.button_x==12.5f && restored.button_y==-7.25f);
+    assert(restored.textbox_scale==15 && restored.textbox_y==-12.5f);
+    assert(!config.contains("UserHUD/textboxes/x") && !config.contains("Textboxes/scale"));
     assert(restored.magic_height==4 && restored.magic_outer_thickness==6.5f && restored.magic_width==1.5f);
     assert(UserHUD::hd_numbers_override==1);
     const auto preset_path=temporary.filePath("hud.json");
@@ -526,6 +529,8 @@ int main() {
     auto incomplete=json.value("settings").toObject();
     incomplete.remove("UserHUD/hearts/outlines");
     incomplete.remove("UserHUD/rupees/bounce_digits");
+    incomplete.remove("UserHUD/textboxes/scale");
+    incomplete.remove("UserHUD/textboxes/y");
     json.insert("settings",incomplete);
     assert(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
     assert(damaged.write(QJsonDocument(json).toJson())>0);
@@ -534,6 +539,8 @@ int main() {
     assert(UserHUD::ImportPreset(preset_path,&legacy_settings).isEmpty());
     assert(legacy_settings.value("UserHUD/hearts/outlines").toBool());
     assert(!legacy_settings.value("UserHUD/rupees/bounce_digits").toBool());
+    assert(legacy_settings.value("UserHUD/textboxes/scale").toFloat()==0);
+    assert(legacy_settings.value("UserHUD/textboxes/y").toFloat()==0);
     incomplete.remove("UserHUD/hd_numbers");
     json.insert("settings",incomplete);
     assert(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));

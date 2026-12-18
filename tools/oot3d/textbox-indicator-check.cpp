@@ -42,6 +42,24 @@ int main(int argc,char** argv) {
     }
     const auto initial=m.words;Textboxes::SetLayout({},false);
     State state;std::array<U32,16> r{};r[0]=model;r[1]=view;
+    // The animated arrow follows the same centered plate transform as the text.
+    {
+        constexpr U32 plate=0x8080000,plate_pane=0x8090000;
+        m.Write(Message+0x56c,plate_pane);m.Write(plate_pane,0x4ed234);
+        m.Write(plate_pane+4,Message+0x168);m.Write(plate_pane+0x64,plate);
+        m.Write(plate,0x4ebd60);
+        for(unsigned i=0;i<12;++i)m.Write(plate+12+4*i,*m.Read(model+12+4*i));
+        m.Write(plate+12+28,std::bit_cast<U32>(180.f));
+        m.Write(model+12+12,std::bit_cast<U32>(300.f));
+        Textboxes::SetLayout({0,-4,1,{-100,5,1.1f},.8f},false);
+        UserHUD::Layout player;player.textbox_scale=50;player.textbox_y=-10;
+        UserHUD::SetLayout(player,false);
+        State arrow;assert(arrow.Transform(m,r,1000000,true));
+        assert(std::abs(arrow.view[0]-1.32f)<.001f && std::abs(arrow.view[5]-1.32f)<.001f);
+        assert(std::abs(arrow.view[0]*300+arrow.view[3]-200)<.001f);
+        assert(std::abs(arrow.view[5]*196+arrow.view[7]-(180-14+1.2f*(16+5)))<.001f);
+        m.words=initial;UserHUD::SetLayout({},false);Textboxes::SetLayout({},false);
+    }
     m.Write(alpha,std::bit_cast<U32>(1.f));state.Material(m,model,alpha,1000000,true);
     assert(*m.Read(alpha)==0);assert(state.Transform(m,r,1000000,true));
     assert(state.ready && state.seen && r[2]==model+12);

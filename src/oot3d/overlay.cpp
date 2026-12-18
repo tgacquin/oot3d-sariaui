@@ -1021,6 +1021,15 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 }
                                 ImGui::PopID();
                             }
+                            if(ImGui::CollapsingHeader("Textboxes")) {
+                                ImGui::PushID("Textboxes");
+                                changed|=ImGui::SliderFloat("Scale",&layout.textbox_scale,-50,100,"%.0f%%",ImGuiSliderFlags_AlwaysClamp);
+                                if(ImGui::IsItemHovered())ImGui::SetTooltip("Scales dialogue, signs and their indicators together around the center. 0%% uses the default size.");
+                                changed|=ImGui::DragFloat("Y",&layout.textbox_y,.1f,-240,240,"%.2f",ImGuiSliderFlags_AlwaysClamp);
+                                if(ImGui::IsItemHovered())ImGui::SetTooltip("Negative values move textboxes up. Positive values move them down.");
+                                if(ImGui::Button("Reset")) {layout.textbox_y=layout.textbox_scale=0;changed=true;}
+                                ImGui::PopID();
+                            }
                             DrawHDText(nullptr);
                             ImGui::EndTabItem();
                         }
