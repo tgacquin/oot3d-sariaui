@@ -159,11 +159,10 @@ int main(int argc,char** argv) {
         m.words[0x5066f8+0x34]=0; m.words[0x50446c+0x18]=0;
         for (unsigned dungeon : {0u,1u}) for (unsigned unknown : {0u,1u}) {
             m.words[0x4fda6c+0x50]=dungeon; m.words[0x506cb0+0x5c]=unknown;
-            const bool frozen=unknown && !dungeon;
-            assert(PauseMenu::UnavailableMap(m)==frozen);
+            assert(PauseMenu::UnavailableMap(m)==(unknown && !dungeon));
             std::array<U32,16> r{}; r[15]=BackdropSite.pc+4;
             hook.Backdrop(m,r,true);
-            assert(r[15]==(frozen ? BackdropSite.pc+4 : 0x3339e8));
+            assert(r[14]==BackdropSite.pc+4 && r[15]==0x3339e8);
         }
         m.words[0x4fda6c+0x50]=0; m.words[0x5066f8+0x34]=1;
         assert(!PauseMenu::UnavailableMap(m));

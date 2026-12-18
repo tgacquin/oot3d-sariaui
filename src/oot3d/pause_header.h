@@ -307,8 +307,9 @@ struct Hook {
         // prompt. Suppress only this duplicate; scene/quit blackouts are separate.
         const bool save_backdrop=supported && (m.Read(SaveMenu::Owner+0x28)==1 ||
             SaveMenu::QuitTransition(m) || (SaveMenu::animate && SaveMenu::BackdropActive(m)));
-        const bool unavailable=supported && PauseMenu::Active(m) && PauseMenu::UnavailableMap(m);
-        if(!preparing && !save_preparing && !save_backdrop && !unavailable)r[15]=0x3339e8;
+        // The unavailable map hides its artwork but still needs the native
+        // gameplay tint underneath the question marks, just like Items.
+        if(!preparing && !save_preparing && !save_backdrop)r[15]=0x3339e8;
     }
     template<class M> void EnterDungeon(M& m,bool supported) const {
         // Run the native entrance helper's final step on the first update.
