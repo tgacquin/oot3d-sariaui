@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -45,6 +46,7 @@ inline void Edit(Config value) {
 inline std::optional<Config> TakeEdit() {
     std::scoped_lock lock(mutex);auto value=std::move(pending);pending.reset();return value;
 }
+bool EditTunicColor(std::uint32_t& color);
 void Draw();
 // Authored name layout controls, exposed only in the F1 HUD editor.
 void DrawNameSettings();

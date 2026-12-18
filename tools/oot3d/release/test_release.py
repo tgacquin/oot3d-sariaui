@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from collect import collect, digest
 from export_defaults import export, read
-from package import copy_payload, inspect_tree, smoke
+from package import copy_payload, inspect_tree, smoke, verify_resources
 from preflight import check, private_path, version
 from release_version import release_version
 from platforms import build_matrix
@@ -118,6 +118,21 @@ class ReleaseChecks(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     release_version()
 
+    def test_packaged_resources_match_source(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('package.ROOT', Path(tmp)):
+            src = Path(tmp) / 'src/oot3d'
+            src.mkdir(parents=True)
+            ini = src / 'presentation.ini'
+            ini.write_text('[HUD]\noverall_scale=1\n')
+            (src / 'release_defaults.qrc').write_text(
+                '<RCC><qresource prefix="/oot3d/defaults"><file>presentation.ini</file></qresource></RCC>')
+            output = ':/oot3d/defaults/presentation.ini ' + digest(ini)
+            verify_resources(output)
+            ini.write_text('[HUD]\noverall_scale=0.8\n')
+            for stale in (output, ''):
+                with self.assertRaisesRegex(ValueError, 'presentation.ini'):
+                    verify_resources(stale)
+
     def test_application_version_must_match_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -175,6 +190,8 @@ class ReleaseChecks(unittest.TestCase):
             editor.write_text('[HUD]\nhearts\\x=-12\n[Interpolation]\ntarget_fps=120\n'
                 'match_refresh_rate=true\n[HDNumbers]\ntimers\\shadow\\enabled=true\n'
                 'timers\\backdrop\\opacity=1\ntimers\\spacing=2\n[Randomizer]\nseed=private-seed\n'
+                '[HDText]\nweight=2\nborder_num=13\nborder_square=17\nborder_save_choices=16\nresolution=2\n'
+                'categories=0\nenabled=false\nprefer_custom_textures=false\n'
                 '[Graphics]\nfxaa=true\nbloom=true\nactor_draw_distance=1\n'
                 '[UserHUD]\nhearts\\x=20\n[Multiplayer]\nroom=private-room\n'
                 'player_names\\scale=0.8\n')
@@ -197,6 +214,7 @@ class ReleaseChecks(unittest.TestCase):
             presentation = read(root / 'out/presentation.ini')
             frontend = read(root / 'out/runtime.ini')
             self.assertEqual(dict(presentation['HDNumbers']), {'timers\\spacing': '2'})
+            self.assertEqual(dict(presentation['HDText']), {'weight': '2', 'border_num': '13'})
             self.assertEqual(presentation['HUD']['hearts\\x'], '-12')
             self.assertEqual(presentation['Multiplayer']['player_names\\scale'], '0.8')
             self.assertEqual(presentation['Interpolation']['target_fps'], '60')

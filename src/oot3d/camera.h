@@ -14,6 +14,7 @@ using U32 = std::uint32_t;
 // Live normal gameplay uses 52 degrees; the projection routine's zero-FOV
 // fallback is 60 degrees and is not the gameplay reference.
 constexpr float NativeFov = 52.f, MaximumFov = 77.f, FirstPersonMaximumFov = 62.f;
+constexpr float MazeBaseFov = 55.f;
 inline std::atomic<float> desired_fov{NativeFov};
 inline std::atomic<bool> dirty{false};
 inline float Sanitize(float value) {
@@ -22,15 +23,18 @@ inline float Sanitize(float value) {
 inline float ConfiguredFov() {
     return UserCamera::Apply(UserCamera::Fov,Sanitize(desired_fov.load()),NativeFov,MaximumFov);
 }
+// Convert a lens between two gameplay FOV settings in projection space.
+inline float ScaleLens(float lens, float from, float to) {
+    constexpr float half_radians = 3.14159265358979323846f / 360.f;
+    return std::atan(std::tan(lens * half_radians) *
+                     std::tan(to * half_radians) / std::tan(from * half_radians)) /
+           half_radians;
+}
 inline float Widen(float native, float configured) {
     if (!std::isfinite(native) || native <= 0.f || native >= 170.f) return native;
     configured = Sanitize(configured);
     if (configured == NativeFov) return native;
-    constexpr float half_radians = 3.14159265358979323846f / 360.f;
-    // Preserve scripted zooms by applying a relative change in projection space.
-    return std::atan(std::tan(native * half_radians) *
-                     std::tan(configured * half_radians) / std::tan(NativeFov * half_radians)) /
-           half_radians;
+    return ScaleLens(native, NativeFov, configured);
 }
 constexpr U32 FirstSVC = 0xfff030;
 struct Site { U32 pc, instruction, following; };
@@ -66,6 +70,23 @@ template<class M> bool GameplayView(M& memory, U32 view) {
            memory.Read(view + 8) == std::optional<U32>{0} &&
            memory.Read(view + 12) == std::optional<U32>{240};
 }
+inline bool FirstPersonMode(U32 mode) {
+    return mode == 6 || mode == 7 || mode == 11;
+}
+// The Meadow and Fire Temple switch to dedicated overhead settings only
+// inside their mazes. Their mode tables at 51a2dc and 51a33c use
+// NORMAL, parallel, target and climb. Other views retain their own lens.
+template<class M> bool OverheadMaze(M& m, U32 play) {
+    const U32 scene = m.Read(play + 0x104).value_or(~0u) & 0xffff;
+    if (scene != 0x56 && scene != 0x04) return false;
+    const U32 cam = play + 0x364;
+    const U32 setting = scene == 0x56 ? 0x35u : 0x37u;
+    if (m.Read(cam + 0x188) != (setting << 16 | 7u) || m.Read(cam + 0xd4) != play ||
+        (m.Read(play + 0xa64).value_or(~0u) & 0xffff) ||
+        (m.Read(play + 0x22a0).value_or(~0u) & 255)) return false;
+    const U32 mode = m.Read(cam + 0x18c).value_or(~0u) & 0xffff;
+    return mode == 0 || mode == 1 || mode == 4 || mode == 5;
+}
 template<class M> bool FirstPersonView(M& memory, U32 view) {
     if (!GameplayView(memory, view)) return false;
     const U32 play = view - 0x188, camera = play + 0x364;
@@ -76,7 +97,7 @@ template<class M> bool FirstPersonView(M& memory, U32 view) {
     if (!mode) return false;
     // Native look, bow and slingshot modes; stale targeting flags must not
     // prevent the cap. Normal-mode entry can publish first-person state first.
-    if ((*mode & 0xffff) == 6 || (*mode & 0xffff) == 7 || (*mode & 0xffff) == 11) return true;
+    if (FirstPersonMode(*mode & 0xffff)) return true;
     if ((*mode & 0xffff) != 0) return false;
     const U32 player = memory.Read(camera + 0xd8).value_or(0);
     return player >= 0x100000 && player <= 0x3fffe8e8 && !(player & 3) &&
@@ -97,6 +118,12 @@ template<class M> float EffectiveFov(M& memory, U32 view, float native, float co
     }
     if (FirstPersonView(memory, view))
         ceiling = ceiling ? std::min(ceiling, FirstPersonMaximumFov) : FirstPersonMaximumFov;
+    // Both maze cameras ease from 55 to 70 degrees and back toward 55
+    // during lock-on. Apply the actual angular change once per projection.
+    if (!ceiling && OverheadMaze(memory, view - 0x188) && native > 0.f && native < 170.f) {
+        const float adjusted = Sanitize(configured) + (native - MazeBaseFov);
+        if (adjusted > 0.f && adjusted < 170.f) return adjusted;
+    }
     if (ceiling) configured = std::min(Sanitize(configured), ceiling);
     const float widened = Widen(native, configured);
     // Preserve narrower scripted views and cap both world projections.

@@ -24,6 +24,29 @@ int main(int argc,char** argv) {
     m.words[play+0x5c2c]=m.words[play+0x7f10]=0;m.words[HUDFade::Main+0x34]=2;
     m.words[Owner+8]=model;m.words[Owner+0x60]=0;m.words[Action+0x68]=1;
     m.words[SaveMenu::Owner+0x28]=0;m.words[Ocarina::Owner+0x14]=0;
+    // Nonblocking text suppresses native map submission. Retain just the
+    // outgoing map, then start its return on the first native submission.
+    {
+        constexpr U32 msg=HUDFade::Message,player=0x10100000;
+        InstrumentFade fade;std::array<U32,16> r{};r[4]=Owner;
+        const auto frame=[&](int time){r[0]=play;fade.Handle(m,r,3,false,time);};
+        frame(0);fade.Handle(m,r,2,false,0);
+        m.words[play+0x20ac]=player;m.words[play+0x22a0]=0;
+        for(U32 offset:{0x1710,0x12bc,0x1728,0x1748})m.words[player+offset]=0;
+        m.words[msg]=0x4ed0a0;m.words[msg+8]=play;m.words[msg+0xc]=1;
+        m.words[msg+0xf38]=3;m.words[msg+0xfa0]=0;
+        frame(75000);assert(fade.opacity==.5f && fade.retained_draw && r[15]==0x441f08);
+        fade.Handle(m,r,2,false,75000);fade.Handle(m,r,1,false,75000);
+        assert(r[15]==0x42bb94);
+        frame(150000);assert(fade.opacity==0 && !fade.retained_draw);
+        m.words[msg+0xf38]=0;
+        frame(175000);fade.Handle(m,r,2,false,175000);assert(fade.opacity==0);
+        frame(250000);fade.Handle(m,r,2,false,250000);assert(fade.opacity==.5f);
+        frame(325000);fade.Handle(m,r,2,false,325000);assert(fade.opacity==1);
+        m.words[msg+0xf38]=3;m.words[player+0x1710]=0x20000040;
+        frame(350000);assert(!fade.hidden && !fade.retained_draw);
+        m.words[msg+0xf38]=0;
+    }
     for(int interval:{8333,16667,33333}) {
         InstrumentFade fade;std::array<U32,16> r{};r[4]=Owner;
         std::int64_t now=1000000;

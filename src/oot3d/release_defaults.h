@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include "oot3d/presentation_asset.h"
 #include <QDir>
 #include <QSettings>
 #include <QKeySequence>
@@ -8,7 +9,20 @@
 
 namespace OOT3D::ReleaseDefaults {
 inline const QString VersionKey = QStringLiteral("SariaUI/defaults_version");
-inline constexpr int Version = 3;
+// Include profiles from pre-release builds. Later migrations must not repeat this reset.
+inline constexpr int HUDResetVersion = 9;
+inline constexpr int Version = HUDResetVersion;
+
+// F1 owns the shared layout, including the copies of the vitals on pause pages.
+// F3 can choose whether to show HD counters, but cannot move them.
+inline bool AuthoredHUD(const QString& key) {
+    return key.startsWith(QStringLiteral("HUD/")) ||
+           key.startsWith(QStringLiteral("HDNumbers/")) ||
+           key.startsWith(QStringLiteral("PauseScreen/banner_vitals/")) ||
+           key.startsWith(QStringLiteral("PauseScreen/items_hearts/")) ||
+           key.startsWith(QStringLiteral("PauseScreen/items_magic/")) ||
+           key.startsWith(QStringLiteral("PauseScreen/items_rupees/"));
+}
 
 inline bool IsUnconfiguredEditor(const QSettings& settings) {
     // The initial test build wrote only these fifteen migration placeholders.
@@ -42,13 +56,23 @@ inline bool Apply(QSettings& settings, const QString& resource, bool runtime, bo
         choices.beginGroup(runtime ? QStringLiteral("runtime") : QStringLiteral("presentation"));
         for (const auto& key : choices.allKeys()) {
             // Older F3 drafts can contain personal HUD overrides. Fresh profiles inherit F1.
-            if (!runtime && key.startsWith(QStringLiteral("UserHUD/"))) continue;
+            if (!runtime && (key.startsWith(QStringLiteral("UserHUD/")) ||
+                (AuthoredHUD(key) && key != QStringLiteral("HDNumbers/enabled")))) continue;
             auto value=choices.value(key);
             if(runtime && key.startsWith(QStringLiteral("UI/Shortcuts/")) && key.endsWith(QStringLiteral("/KeySeq")))
                 value=QKeySequence::fromString(value.toString(),QKeySequence::PortableText).toString(QKeySequence::NativeText);
             values.insert(key,value);
         }
         if (choices.status() != QSettings::NoError) return false;
+    }
+    if (player && !runtime && previous_version < HUDResetVersion) {
+        // Replace both layers together. Clearing only the personal offsets
+        // would leave the old base positions, scales and anchor versions.
+        for (const auto& key : settings.allKeys()) {
+            if (AuthoredHUD(key) || (key.startsWith(QStringLiteral("UserHUD/")) &&
+                                     key != QStringLiteral("UserHUD/classic_file_select")))
+                settings.remove(key);
+        }
     }
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
         const auto& key = it.key();
@@ -69,12 +93,12 @@ inline bool Apply(QSettings& settings, const QString& resource, bool runtime, bo
         settings.value("PausePrompts/map_return/button/x").toDouble() == 0) {
         settings.setValue("PausePrompts/map_return/x", 69);
     }
-    // Adopt the corrected F1 layout only where the previous shipped value is still in use.
+    // Adopt an updated default only where the previous shipped value is still in use.
+    const auto update_default = [&](const QString& key, float old_value) {
+        if (values.contains(key) && settings.value(key).toFloat() == old_value)
+            settings.setValue(key, values.value(key));
+    };
     if (player && !runtime && previous_version < 3) {
-        const auto update_default = [&](const QString& key, float old_value) {
-            if (values.contains(key) && settings.value(key).toFloat() == old_value)
-                settings.setValue(key, values.value(key));
-        };
         update_default(QStringLiteral("FileSelect/0/x"), 360.6f);
         update_default(QStringLiteral("FileSelect/0/y"), 211.2f);
         update_default(QStringLiteral("FileSelect/1/x"), 360.6f);
@@ -87,15 +111,68 @@ inline bool Apply(QSettings& settings, const QString& resource, bool runtime, bo
         update_default(QStringLiteral("HUD/carrots/shadow_opacity"), .8f);
         update_default(QStringLiteral("PauseScreen/dungeon_floors/x"), 42.4f);
     }
+    // Upgrade previous Days One defaults without overwriting custom values.
+    if (!runtime && previous_version < 4) {
+        update_default(QStringLiteral("HDText/border_map"), 16);
+        update_default(QStringLiteral("HDNumbers/spacing"), -2.6f);
+        update_default(QStringLiteral("HDNumbers/rupees/spacing"), -2.6f);
+        update_default(QStringLiteral("HDNumbers/timers/spacing"), -2.6f);
+        update_default(QStringLiteral("HDNumbers/ammo/spacing"), -3.1f);
+        update_default(QStringLiteral("HDNumbers/scores/spacing"), -1.8f);
+        update_default(QStringLiteral("HDNumbers/skulltula/spacing"), -1.4f);
+    }
+    if (!runtime && previous_version < 5) {
+        update_default(QStringLiteral("HDText/border_num"), 12);
+        update_default(QStringLiteral("HDNumbers/ammo/spacing"), -1.5f);
+    }
+    // Move untouched layout values to the current editor preset once.
+    if (!runtime && previous_version < 6) {
+        update_default(QStringLiteral("HUD/a_button/x"), -88.3f);
+        update_default(QStringLiteral("HUD/buttons/b/x"), 245.4f);
+        update_default(QStringLiteral("HUD/buttons/b/y"), 28.5f);
+        update_default(QStringLiteral("HUD/magic/contour_height"), 1.18f);
+        update_default(QStringLiteral("HUD/magic/contour_width"), 1.18f);
+        update_default(QStringLiteral("HUD/rupees/contour_opacity"), 0.05f);
+        update_default(QStringLiteral("HUD/rupees/digit_outline_thickness"), 1.09f);
+        update_default(QStringLiteral("HUD/rupees/number_gap"), 2.6f);
+        update_default(QStringLiteral("HUD/rupees/scale"), 0.84f);
+        update_default(QStringLiteral("HUD/rupees/y"), 0.0f);
+        update_default(QStringLiteral("HUD/timer/scale"), 0.86f);
+        update_default(QStringLiteral("HDNumbers/ammo/items_screen/scale"), 1.38f);
+        update_default(QStringLiteral("HDNumbers/ammo/items_screen/x"), 4.4f);
+        update_default(QStringLiteral("HDNumbers/ammo/items_screen/y"), 3.8f);
+        update_default(QStringLiteral("HDNumbers/ammo/scale"), 1.38f);
+        update_default(QStringLiteral("HDNumbers/ammo/x"), -0.2f);
+        update_default(QStringLiteral("HDNumbers/ammo/y"), 0.8f);
+        update_default(QStringLiteral("HDNumbers/rupees/scale"), 1.28f);
+        update_default(QStringLiteral("HDNumbers/rupees/x"), -1.2f);
+        update_default(QStringLiteral("HDNumbers/rupees/y"), -3.2f);
+        update_default(QStringLiteral("PauseScreen/dungeon_map/y"), 31.8f);
+        update_default(QStringLiteral("PauseScreen/parchments/2/y"), 32.0f);
+        update_default(QStringLiteral("PauseScreen/parchments/3/y"), -68.2f);
+        update_default(QStringLiteral("PauseScreen/transition_seconds"), 4.f / 30.f);
+        update_default(QStringLiteral("PauseScreen/transition_seconds"), .108f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/0/spacing"), 128.6f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/0/y"), -6.2f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/1/x"), 130.4f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/1/y"), -18.2f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/2/scale"), 1.06f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/2/x"), -155.8f);
+        update_default(QStringLiteral("PauseScreen/world_parchments/2/y"), -17.0f);
+    }
+    if (player && !runtime && previous_version < 8) {
+        // Sky bloom shares the old on/off preference. Only migrate the 1.0.0 intensity.
+        update_default(QStringLiteral("Graphics/bloom_intensity"), 45);
+    }
     settings.setValue(VersionKey, Version);
     settings.sync();
     return settings.status() == QSettings::NoError;
 }
 
 inline bool Prepare(const QString& config_dir, bool player = true) {
-    if (!QDir().mkpath(config_dir)) return false;
+    if (!QDir().mkpath(config_dir) || !QDir().mkpath(EditorDirectory(config_dir, player))) return false;
     QSettings runtime(config_dir + QStringLiteral("/qt-config.ini"), QSettings::IniFormat);
-    QSettings presentation(config_dir + QStringLiteral("/oot3d-editor.ini"), QSettings::IniFormat);
+    QSettings presentation(EditorFile(config_dir, player), QSettings::IniFormat);
     return Apply(runtime, QStringLiteral(":/oot3d/defaults/runtime.ini"), true, player) &&
            Apply(presentation, QStringLiteral(":/oot3d/defaults/presentation.ini"), false, player);
 }

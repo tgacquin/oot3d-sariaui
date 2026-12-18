@@ -162,6 +162,20 @@ inline std::vector<int> BurstMatches(const std::vector<Quad>& now,const std::vec
     }
     return matches;
 }
+// Navi's three glow layers compress along a line during flight. The
+// captured spacing ranges from 5 to 16 2/3 world units. The two smaller
+// layers grow from 85/60% to 95.5/88% of the first as that spacing falls.
+inline bool NaviHalo(const std::vector<Quad>& layers) {
+    if(layers.size()!=3)return false;
+    const auto a=F::Center(layers[0]),b=F::Center(layers[1]),c=F::Center(layers[2]);
+    for(unsigned axis=0;axis<3;++axis)
+        if(std::abs((b[axis]-a[axis])-(c[axis]-b[axis]))>.05f)return false;
+    const float spacing=std::hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    const float size=Debris::Size(layers[0]);
+    return spacing>=4.95f && spacing<=16.72f &&
+           std::abs(Debris::Size(layers[1])/size-(1-.009f*spacing))<.005f &&
+           std::abs(Debris::Size(layers[2])/size-(1-.024f*spacing))<.005f;
+}
 class History {
     struct Group {std::uint64_t frame{};std::vector<Quad> previous,current;std::vector<bool> used;bool halo_duplicate=false;};
     std::map<std::array<unsigned,2>,Group> groups;
@@ -202,14 +216,15 @@ public:
                     if(Debris::Size(qs[i])>=Debris::Size(qs[i-1])*.95f)return false;
                 return true;
             };
-            bool valid=!g.halo_duplicate && g.current.empty() && ordered(*current) && ordered(g.previous) &&
-                current->size()==g.previous.size();
+            const bool compressible=NaviHalo(*current) && NaviHalo(g.previous);
+            bool valid=!g.halo_duplicate && g.current.empty() && current->size()==g.previous.size() &&
+                (compressible || (ordered(*current) && ordered(g.previous)));
             if(valid) {
                 const auto a=F::Center((*current)[0]),b=F::Center(g.previous[0]);
                 for(unsigned i=0;i<current->size();++i) {
                     const auto& q=(*current)[i];const auto& p=g.previous[i];
                     valid &= std::isfinite(Score(q,p,kind));
-                    valid &= std::abs(Debris::Size(q)/Debris::Size((*current)[0])-
+                    valid &= compressible || std::abs(Debris::Size(q)/Debris::Size((*current)[0])-
                         Debris::Size(p)/Debris::Size(g.previous[0]))<.01f;
                     const auto c=F::Center(q),d=F::Center(p);float change=0;
                     for(unsigned axis=0;axis<3;++axis)change+=std::pow((c[axis]-d[axis])-(a[axis]-b[axis]),2);
@@ -219,8 +234,8 @@ public:
             std::vector<Vertex> out(inputs.begin(),inputs.end());
             if(valid)for(unsigned i=0;i<current->size();++i)for(unsigned k=0;k<4;++k) {
                 const auto& q=(*current)[i];const auto& p=g.previous[i];auto& v=out[q.indices[k]];
-                for(unsigned c=0;c<3;++c)v[0][c]=SampleMix(p.vertices[k][0][c],v[0][c]);
-                for(unsigned c=0;c<4;++c)v[1][c]=SampleMix(p.vertices[k][1][c],v[1][c]);
+                for(unsigned c=0;c<3;++c)v[0][c]=std::lerp(p.vertices[k][0][c],v[0][c],sample_fraction);
+                for(unsigned c=0;c<4;++c)v[1][c]=std::lerp(p.vertices[k][1][c],v[1][c],sample_fraction);
             }
             if(g.halo_duplicate)g.current.clear();
             else if(g.current.empty())g.current=*current;

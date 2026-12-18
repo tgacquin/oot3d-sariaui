@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-#include "oot3d/pause_menu.h"
+#include "oot3d/pause_input.h"
 #include "oot3d/interpolation_state.h"
 #include "oot3d/pause_selection.h"
 #include "oot3d/file_select_timing.h"
@@ -408,7 +408,18 @@ struct Hook {
             constexpr std::array<U32,6> twice{10,12,24,6,24,6};
             // Flight exits after old count > 4 (six updates): > 10 gives twelve.
             cpsr=Compare(cpsr,r[reg],(fast || (site>=10 && file.active))?twice[site-8]:normal[site-8]);
-            if(site==9 && fast && landing_clock) {
+            // B during assignment can skip the tail of the flight and the
+            // landing flash. Take the normal commit and both glow cleanup paths.
+            const U32 exit_play=PauseMenu::menu_input.equip_exit_play;
+            if(site<=9 && exit_play && r[4]==0x5066f8 && m.Read(PauseMenu::UI+0xc)==exit_play) {
+                if(site==8) {
+                    // Four native half-steps (eight at 60 Hz) cover 94% of the trip.
+                    cpsr=Compare(cpsr,r[0],fast?6:2);
+                } else {
+                    r[0]=fast?12:6;
+                    cpsr=Compare(cpsr,r[0],r[0]);
+                }
+            } else if(site==9 && fast && landing_clock) {
                 // Use emulated time, not the number of calls to the menu
                 // dispatcher. Duplicate updates cannot shorten the pulse.
                 cpsr=Compare(cpsr,frame_us-landing_start_us>=200000?12:0,12);

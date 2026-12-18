@@ -25,7 +25,7 @@ A custom version of Azahar is used as the backing engine.
 - Bloom and anti-aliasing
 - HUD scaling, positioning, spacing, and visibility controls, including grouped button scaling and adjustable heart spacing
 - Custom texture support, with configurable shortcuts for toggling textures and fullscreen
-- French and Spanish support with translations for custom button prompts and new dialogue
+- English, French and Spanish on USA and European Rev 1, plus German and Italian on European Rev 1
 - Many other minor changes not included here
 
 ## Screenshots
@@ -57,7 +57,7 @@ A custom version of Azahar is used as the backing engine.
 
 1. Download the latest release corresponding to your platform.
 2. Extract the complete release into a writable folder.
-3. Put your legally acquired Ocarina of Time 3D (USA, Rev 1) `.cci` or `.3ds` file in the same folder as the application.
+3. Put your legally acquired Ocarina of Time 3D (USA or Europe, Rev 1) `.cci` or `.3ds` file in the same folder as the application.
 4. Run `SariaUI.exe` on Windows, `SariaUI.app` on Mac, or `SariaUI.AppImage` on Linux. It opens the game automatically and creates a `user` folder beside the application on first launch.
 
 **Press F1 to open settings and adjust graphics, camera, HUD layout, difficulty, quality-of-life options, audio, controls, and randomizer settings.**
@@ -71,13 +71,15 @@ Controllers are configured automatically. To adjust bindings, open **F1 → Cont
 3. Copy your existing `user` folder and game file beside the new application.
 4. Launch the new version.
 
+**HUD reset on update** — The first launch of this update restores the default HUD layout, including counter sizes, spacing, positions and visibility. You can customize it again in F1. Later launches keep your changes. Your save files and controller bindings are unaffected.
+
 Saves, HUD settings, graphics preferences, custom textures, and randomizer data are kept together in `user`. On Mac, this folder sits beside `SariaUI.app`, not inside it. Keep the entire folder when updating or moving to another computer so your saves and randomizer data stay together. Do not delete your `user` folder to troubleshoot.
 
 ## Troubleshooting
 
-### The app closes immediately without opening the game
+### The app reports a missing game or multiple game files
 
-Make sure exactly one supported game file is beside the application. SariaUI closes silently if no game file is found or if multiple game files are present.
+The startup dialog shows the folder SariaUI checked and lists any conflicting files. Keep one supported `.cci` or `.3ds` file beside the application and move any others to a different folder. Then reopen SariaUI.
 
 ### On Mac, it doesn't detect my .3ds or .cci file even though it is beside the app
 
@@ -92,7 +94,7 @@ Dragging the app into Terminal supplies its full path. This can resolve macOS qu
 
 ### I get an error saying the main partition is encrypted despite having the right version of the game
 
-Use a decrypted `.cci` or `.3ds` dump of your legally owned Ocarina of Time 3D (USA, Rev 1) game. An encrypted dump cannot be opened without the appropriate keys; renaming its extension will not decrypt it.
+Use a decrypted `.cci` or `.3ds` dump of your legally owned Ocarina of Time 3D (USA or Europe, Rev 1) game. An encrypted dump cannot be opened without the appropriate keys; renaming its extension will not decrypt it.
 
 ## Reporting issues
 

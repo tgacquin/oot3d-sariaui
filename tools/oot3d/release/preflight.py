@@ -35,7 +35,11 @@ def check(expected=None):
     blocked = [name for name in files if name and private_path(name)]
     if blocked:
         raise ValueError('Private/game files tracked in release source: ' + ', '.join(blocked))
-    required = ('resources/oot3d/release-version.txt', 'tools/oot3d/release/release_version.py',
+    required = ('src/oot3d/defaults/presentation.ini', 'src/oot3d/defaults/player.ini',
+                'src/oot3d/defaults/runtime.ini', 'src/oot3d/release_defaults.qrc',
+                'src/oot3d/hd_text/artwork.bin', 'src/oot3d/hd_text/Asul-OFL.txt',
+                'src/oot3d/hd_text/Gothic-A1-OFL.txt',
+                'resources/oot3d/release-version.txt', 'tools/oot3d/release/release_version.py',
                 'src/oot3d/CMakeLists.txt', 'src/oot3d/randomizer/assets/guest.bin',
                 'src/oot3d/randomizer/assets/rewards.bin',
                 'externals/oot3d-randomizer/source/settings.cpp',

@@ -41,7 +41,7 @@ struct Batch {std::vector<E::Vertex> inputs;std::vector<std::uint32_t> order;};
 // Prefer the full, original replay inputs. Legacy CPU captures only retain
 // output triangles: those are reconstructed as across-quad geometry fixtures,
 // not a faithful record of the original input order or the complete batch.
-Batch CapturedEffect(const QJsonObject& d) {
+Batch CapturedEffect(const QJsonObject& d,bool down_first=false) {
     Batch b;
     const auto exact=d["effect_inputs"].toArray();
     if(!exact.empty()) {
@@ -79,6 +79,7 @@ Batch CapturedEffect(const QJsonObject& d) {
     // order of each quad and the connector to the next one.
     std::vector<unsigned> corners;
     if(outputs.size()==30)corners={0,1,2,5,8,11,18,19,20,23,26,29};
+    else if(down_first)corners={0,1,2,5,8,11};
     else corners={0,2,1,5,8,11};
     for(unsigned index:corners) {
         const auto v=outputs[index].toObject();const auto clip=v["clip_position"].toArray();
@@ -175,7 +176,7 @@ Pica::RegsInternal Regs(const QJsonObject& d) {
     return r;
 }
 // Legacy captures retain 33 output vertices, enough for two complete quads.
-Batch CapturedFirstTwoQuads(const QJsonObject& d) {
+Batch CapturedFirstTwoQuads(const QJsonObject& d,bool down_first=false) {
     if(!d["effect_inputs"].toArray().empty())return CapturedEffect(d);
     const auto outputs=d["output_vertices"].toArray();assert(outputs.size()==33);
     Batch b;
@@ -183,11 +184,57 @@ Batch CapturedFirstTwoQuads(const QJsonObject& d) {
         auto copy=d;QJsonArray part;
         for(unsigned i=0;i<12;++i)part.push_back(outputs[start+std::min(i,5u)]);
         copy["output_vertices"]=part;
-        const auto reconstructed=CapturedEffect(copy);
+        const auto reconstructed=CapturedEffect(copy,down_first);
         std::array<E::Vertex,4> q;
         std::copy_n(reconstructed.inputs.begin(),4,q.begin());Add(b,q);
     }
     End(b);return NonIndexed(b);
+}
+void ArcheryScoreCheck(const char* path,float rise) {
+    QFile file(path);assert(file.open(QIODevice::ReadOnly));
+    const auto draws=QJsonDocument::fromJson(file.readAll()).object()["draws"].toArray();
+    for(float phase:{.25f,.5f,.75f}) {
+        OOT3D::Interpolation::sample_fraction=phase;
+        E::History history;
+        unsigned seen=0,paired=0,rising=0;
+        qint64 last=-1;
+        for(const auto value:draws) {
+            const auto d=value.toObject();const auto r=Regs(d);
+            const auto kind=E::Candidate(r,d["shader"].toString().toULongLong(nullptr,16),
+                                           d["swizzle"].toString().toULongLong(nullptr,16));
+            if(kind!=E::ArcheryScores)continue;
+            ++seen;
+            const auto b=d["output_vertices"].toArray().size()==33 ?
+                CapturedFirstTwoQuads(d,true) : CapturedEffect(d,true);
+            const auto frame=d["frame"].toInteger();
+            history.Context(d["generation"].toInt(),d["scene"].toInt());
+            const auto result=OOT3D::Interpolation::ReplayEffectStrip<E::Vertex>(b.inputs,b.order,
+                [&](const auto& v,const auto& order) {
+                    return history.Apply(kind,frame,r.texturing.texture0.GetPhysicalAddress(),v,order);
+                });
+            if(result) {
+                assert(last+1==frame);
+                ++paired;
+                for(unsigned i=0;i<b.order.size();i+=6) {
+                    float dy=0;
+                    for(unsigned j=0;j<4;++j) {
+                        const auto index=b.order[i+j];
+                        assert((*result)[index][2]==b.inputs[index][2]);
+                        dy+=(b.inputs[index][0][1]-(*result)[index][0][1])*.25f;
+                    }
+                    if(std::abs(dy)>.01f) {
+                        assert(std::abs(dy-rise*(1-phase))<.01f);
+                        ++rising;
+                    }
+                    assert((*result)[b.order[i+3]]==(*result)[b.order[i+4]]);
+                    if(i+6<b.order.size())assert((*result)[b.order[i+5]]==(*result)[b.order[i+6]]);
+                }
+            }
+            last=frame;
+        }
+        assert(seen && paired && rising);
+        std::cout<<"Archery at "<<phase<<": "<<seen<<" batches, "<<paired<<" pairs, "<<rising<<" rises\n";
+    }
 }
 void PondRingCheck(const char* path) {
     QFile file(path);assert(file.open(QIODevice::ReadOnly));
@@ -239,7 +286,7 @@ void HaloCheck(const char* path) {
     const auto draws=QJsonDocument::fromJson(f.readAll()).object()["draws"].toArray();
     for(float phase:{0.f,.25f,.5f,.75f,1.f}) {
         OOT3D::Interpolation::sample_fraction=phase;E::History history;
-        unsigned seen=0,paired=0,moved=0;std::uint64_t previous_frame=0;Batch previous;
+        unsigned seen=0,paired=0,moved=0,consecutive=0;std::uint64_t previous_frame=0;Batch previous;
         for(const auto value:draws) {
             const auto d=value.toObject();const auto r=Regs(d);
             if(E::Candidate(r,0x6352a3be33cb99c6ULL,0xba817d0ef27276d0ULL)!=15)continue;
@@ -247,17 +294,19 @@ void HaloCheck(const char* path) {
             history.Context(d["generation"].toInt(),d["scene"].toInt());
             const auto result=OOT3D::Interpolation::ReplayEffectStrip<E::Vertex>(b.inputs,b.order,
                 [&](const auto& v,const auto& order){return history.Apply(15,frame,r.texturing.texture0.GetPhysicalAddress(),v,order);});
+            if(previous_frame+1==frame)++consecutive;
             if(result) {
                 ++paired;assert(previous_frame+1==frame);
-                for(unsigned i=0;i<result->size();++i) {
+                for(unsigned j=0;j<b.order.size();++j) {
+                    const auto i=b.order[j];
                     assert((*result)[i][2]==b.inputs[i][2]);
                     if(phase==1)assert((*result)[i]==b.inputs[i]);
-                    if(i%6<4) {
+                    if(j%6<4) {
                         bool changed=false;
                         for(unsigned c=0;c<3;++c)changed|=(*result)[i][0][c]!=b.inputs[i][0][c];
                         moved+=changed;
-                        if(changed)for(unsigned c=0;c<3;++c)
-                            assert(std::abs((*result)[i][0][c]-std::lerp(previous.inputs[i][0][c],b.inputs[i][0][c],phase))<.0002f);
+                        for(unsigned c=0;c<3;++c)
+                            assert(std::abs((*result)[i][0][c]-std::lerp(previous.inputs[previous.order[j]][0][c],b.inputs[i][0][c],phase))<.0002f);
                     }
                 }
                 assert(history.OldSpriteInputs().empty()); // No atlas crossfade.
@@ -268,20 +317,25 @@ void HaloCheck(const char* path) {
             other=r;other.texturing.texture0.wrap_s.Assign(Pica::TexturingRegs::TextureConfig::WrapMode(0));
             assert(E::Candidate(other,0x6352a3be33cb99c6ULL,0xba817d0ef27276d0ULL)!=15);
         }
-        std::cout<<"Outer halo phase "<<phase<<": "<<seen<<" draws, "<<paired<<" paired partial batches, "<<moved<<" moving vertices\n";
-        assert(seen==75 && paired>=40 && (phase==1 || moved>200));
+        std::cout<<"Outer halo phase "<<phase<<": "<<seen<<" draws, "<<paired<<"/"<<consecutive<<" consecutive pairs, "<<moved<<" moving vertices\n";
+        if(previous.order.size()==18)assert(seen==81 && consecutive==54 && paired==consecutive);
+        else assert(seen==75 && paired>=40); // Legacy two-layer capture.
+        assert(phase==1 || moved>200);
     }
+}
+void HaloFixture() {
     // All three layers, changing opacity, movement, exact endpoints and
     // duplicated strip connectors. Gaps, scene changes and teleports fail closed.
     for(float phase:{0.f,.25f,.5f,.75f,1.f}) {
         OOT3D::Interpolation::sample_fraction=phase;E::History history;history.Context(1,85);
-        const auto batch=[](float shift,float alpha) {
+        const auto batch=[](float shift,float alpha,float spacing=0) {
             Batch b;
             for(unsigned i=0;i<3;++i) {
                 auto q=Star(0,0,alpha);
+                const float radius=spacing>0 ? 13.f*(1-spacing*std::array{0.f,.009f,.024f}[i]) : 13.f-i*3.f;
                 for(auto& v:q) {
-                    for(unsigned c=0;c<3;++c)v[0][c]*=13.f-i*3.f;
-                    v[0][0]+=shift;v[0][2]=float(i)*16;
+                    for(unsigned c=0;c<3;++c)v[0][c]*=radius;
+                    v[0][0]+=shift;v[0][2]=float(i)*(spacing>0?spacing:16.f);
                     v[1][0]=v[1][1]=v[1][2]=1.f/3;
                     v[2][0]*=2;v[2][1]*=2;
                 }
@@ -305,7 +359,20 @@ void HaloCheck(const char* path) {
         assert(!apply(6,batch(1000,.3f)));
         history.Reset();assert(!apply(1,a));assert(apply(2,b));
         assert(!apply(2,b) && !apply(2,b) && !apply(3,b));
+
+        // The second layer reaches 95.5% of the first as the glow compresses.
+        const auto wide=batch(0,.2f,7.5f),tight=batch(18,.2f,5.f);
+        history.Reset();assert(!apply(1,wide));
+        const auto close=apply(2,tight);assert(close);
+        for(unsigned i=0;i<17;++i)for(unsigned c=0;c<3;++c)
+            assert(std::abs((*close)[i][0][c]-std::lerp(wide.inputs[i][0][c],tight.inputs[i][0][c],phase))<.00001f);
+        assert(apply(3,wide));
+        auto unrelated=tight;
+        for(unsigned i=11;i<17;++i)unrelated.inputs[i][0][2]+=2.f;
+        assert(!apply(4,unrelated));
+        history.Reset();assert(!apply(1,wide));assert(!apply(2,batch(1000,.2f,5.f)));
     }
+    OOT3D::Interpolation::sample_fraction=.5f;
 }
 void LakeFogFixture() {
     Pica::RegsInternal r{};auto& t=r.texturing;auto& m=r.framebuffer.output_merger;
@@ -427,6 +494,9 @@ void GroundFlakeCheck(const char* path, bool stalchild) {
 }
 int main(int argc,char** argv) {
     LakeFogFixture();
+    HaloFixture();
+    if(argc==3 && std::string_view(argv[1])=="--archery") {ArcheryScoreCheck(argv[2],10.f);return 0;}
+    if(argc==3 && std::string_view(argv[1])=="--slingshot") {ArcheryScoreCheck(argv[2],10.f/3);return 0;}
     if(argc==3 && std::string_view(argv[1])=="--pond-ripples") {PondRingCheck(argv[2]);return 0;}
     if(argc==3 && std::string_view(argv[1])=="--peahat-ground") {GroundFlakeCheck(argv[2],false);return 0;}
     if(argc==3 && std::string_view(argv[1])=="--stalchild-ground") {GroundFlakeCheck(argv[2],true);return 0;}

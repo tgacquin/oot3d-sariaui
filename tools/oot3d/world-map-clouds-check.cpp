@@ -53,6 +53,28 @@ int main(int argc,char** argv) {
     assert(clouds.Prepare(m,model,decode) && before==m.words);
     const auto original=clouds.composed;
     assert(clouds.Prepare(m,model,decode) && clouds.composed==original);
+    // A pack may finish decoding after the first draw. Its coordinates use the
+    // replacement dimensions, and toggling it must invalidate the cached layer.
+    auto sheet=std::make_shared<W::Pack::CloudAtlas>();
+    sheet->native=clouds.compressed;
+    W::Pack::clouds.store(sheet);
+    assert(clouds.Prepare(m,model,decode) && clouds.composed==original);
+    auto hd=std::make_shared<W::Pack::CloudImage>();
+    hd->width=1024;hd->height=512;hd->pixels.resize(hd->width*hd->height);
+    for(unsigned y=0;y<hd->height;++y)for(unsigned x=0;x<hd->width;++x)
+        hd->pixels[y*hd->width+x]={std::uint8_t(x%251),std::uint8_t(y%241),113,255};
+    sheet->replacement.store(hd);
+    assert(clouds.Prepare(m,model,decode));
+    const auto packed=clouds.composed;
+    const auto at=DungeonParchment::TiledOffset(513,hd->height-1-243);
+    assert((*packed)[at]==((11u<<24)|(2u<<16)|(113u<<8)|255));
+    assert(clouds.Prepare(m,model,decode) && clouds.composed==packed);
+    m.words[texture]^=1;
+    assert(clouds.Prepare(m,model,decode) && !clouds.cached_art);
+    m.words[texture]^=1;
+    assert(clouds.Prepare(m,model,decode) && clouds.cached_art==hd);
+    W::Pack::clouds.store({});
+    assert(clouds.Prepare(m,model,decode) && *clouds.composed==*original);
     // Native cloud 15 occupies (96,148)..(256,256) in the packed atlas.
     // Magnification must repeat its edge texels without pulling in a neighbor.
     for(bool flip:{false,true}) {

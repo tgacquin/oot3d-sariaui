@@ -250,6 +250,63 @@ int main(int argc,char** argv) {
 
     ReplayFrame frame;assert(frame.Begin(5,0x100));frame.world=true;
     assert(!frame.Complete(5) && frame.Complete(6));
+    frame.ObserveFade(0,1);assert(!frame.Complete(6));
+    {
+        ReplayFrame fade;
+        native_scene=41;
+        const auto tick=[&](unsigned f,float alpha) {
+            assert(fade.Begin(f,0x100));
+            fade.world=true;
+            fade.ObserveFade(0,alpha);
+            return fade.Complete(f+1);
+        };
+        assert(tick(16281,0));
+        assert(tick(16282,25.f/255));
+        assert(std::abs(fade.SampleFade(.5f)-12.5f/255)<.00001f);
+        for(unsigned step=2;step<=10;++step)assert(tick(16281+step,step/10.f));
+        assert(!tick(16292,1)); // Hold the native opaque frame during the load.
+        native_scene=0;
+        assert(!tick(16293,.9f));
+        assert(!tick(16320,.4f)); // Missing guest frames.
+        assert(tick(16321,77.f/255));
+        assert(std::abs(fade.SampleFade(.5f)-(.4f+77.f/255)*.5f)<.00001f);
+        assert(tick(16322,51.f/255));
+        assert(!tick(16323,1)); // Abrupt flash or cut.
+        assert(tick(16324,.9f));
+        fade.ObserveFade(0,.3f);
+        assert(!fade.Complete(16325));
+    }
+    {
+        // A dialogue backdrop can conceal the environment while animated
+        // actors still draw over it. A subsequent scene fade must still win.
+        ReplayFrame dialogue;
+        for(unsigned f=10;f<13;++f) {
+            assert(dialogue.Begin(f,0x100));
+            dialogue.ObserveWorld();
+            dialogue.ObserveFade(0,1);
+            dialogue.ObserveWorld();
+            assert(dialogue.Complete(f+1)==(f>10)); // Require an adjacent backdrop.
+        }
+        dialogue.ObserveFade(0,1);
+        assert(!dialogue.Complete(13));
+        assert(dialogue.Begin(13,0x100));
+        dialogue.ObserveFade(0,1);
+        assert(!dialogue.Complete(14));
+        dialogue.ObserveWorld();
+        assert(!dialogue.Complete(14)); // Previous fade covered the actors.
+        assert(dialogue.Begin(15,0x100));
+        dialogue.ObserveFade(0,1);
+        dialogue.ObserveWorld();
+        assert(!dialogue.Complete(16)); // Missing draw.
+        assert(dialogue.Begin(16,0x100));
+        dialogue.ObserveFade(0,1);
+        dialogue.ObserveWorld();
+        assert(dialogue.Complete(17));
+        ++native_scene;
+        assert(!dialogue.Complete(17));
+    }
+    auto after_fade=frame;after_fade.Begin(6,0x100);after_fade.world=true;
+    assert(after_fade.Complete(7));
     assert(!frame.Begin(5,0x100));frame.failed=true;
     frame.world=true;assert(!frame.Complete(6));
     assert(frame.Begin(6,0x100));frame.world=true;

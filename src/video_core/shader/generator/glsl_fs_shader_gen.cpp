@@ -128,6 +128,20 @@ FragmentModule::FragmentModule(const FSConfig& config_, const UserConfig& user_,
     DefineShadowHelpers();
     DefineLightingHelpers();
     DefineProcTexSampler();
+#ifdef ENABLE_OOT3D_PRESENTATION
+    for (u32 unit=0; unit<3; ++unit) {
+        if (!(user.hd_overlay_units & (1u << unit))) continue;
+        out += fmt::format(R"(
+vec4 sampleHD{0}(vec2 uv, float lod) {{
+    ivec2 size = textureSize(hdArt{0},0);
+    ivec2 cell = clamp(ivec2(floor(uv*vec2(size))),ivec2(0),size-1);
+    vec4 tag = texelFetch(hdArt{0},cell,0);
+    if (tag.a == 0.0 && tag.g > 0.0) return textureLod(tex{0},uv,lod);
+    return textureLod(hdArt{0},uv,0.0);
+}}
+)",unit);
+    }
+#endif
     if (user.hud_colors) {
         out += R"(
 vec3 tintHeart(vec3 heart, vec3 pigment, float brightness) {
@@ -139,12 +153,14 @@ vec3 tintHeart(vec3 heart, vec3 pigment, float brightness) {
 )";
 #ifdef ENABLE_OOT3D_PRESENTATION
         if (config.texture.texture0_type == TexturingRegs::TextureConfig::Texture2D) {
+            out += (user.hd_overlay_units & 1) ? "#define HUD_SAMPLE(uv,lod) sampleHD0(uv,lod)\n" :
+                "#define HUD_SAMPLE(uv,lod) textureLod(tex0,uv,lod)\n";
             out += R"(
 vec4 hudTexel(vec2 uv, float lod) {
     // A displaced silhouette ends at the original quad's UV bounds. Keep
     // neighboring hearts in the atlas out of its expanded screen rectangle.
     if (any(lessThan(uv, texcoord1)) || any(greaterThan(uv, texcoord2))) return vec4(0.0);
-    return textureLod(tex0, uv, lod);
+    return HUD_SAMPLE(uv, lod);
 }
 float heartContourAlpha(int layer, float lod) {
     float opacity = heart_contour_color[layer].a;
@@ -1474,6 +1490,10 @@ void FragmentModule::DefineBindingsVK() {
         const auto num_descriptors = i == 0 && texture_type == TextureType::ShadowCube ? "[6]" : "";
         out += fmt::format("layout(set = 1, binding = {0}) uniform {1} tex{0}{2};\n", i, sampler,
                            num_descriptors);
+#ifdef ENABLE_OOT3D_PRESENTATION
+        if ((user.hd_overlay_units & (1u << i)) || (i == 0 && user.boss_border_pack))
+            out += fmt::format("layout(set = 1, binding = {}) uniform sampler2D hdArt{};\n",3+i,i);
+#endif
     }
 
     // Utility textures
@@ -1895,6 +1915,25 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
 )";
         return;
     }
+    if (texture_unit == 0 && user.boss_border_pack) {
+        out += R"(
+    vec4 mask = texture(tex0,texcoord0);
+    if (mask.a == 0.0 || all(equal(mask.rgb,vec3(0.0)))) return mask;
+    vec2 p = texcoord0*512.0;
+    vec2 source = vec2(p.x/1024.0,1.0-min(p.y,239.5)/256.0);
+    vec4 art = textureLod(hdArt0,source,0.0);
+    if (p.y >= 240.0) {
+        float y = clamp(p.y-240.5,0.0,19.0);
+        float x = mod(p.x-0.5,192.0);
+        vec2 side = vec2(384.5+y*15.0/19.0,64.5+min(x,191.0-x));
+        vec4 footer = textureLod(hdArt0,vec2(side.x/1024.0,1.0-side.y/256.0),0.0);
+        art = mix(art,footer,smoothstep(0.0,8.0,y));
+    }
+    return vec4(art.rgb,art.a*mask.a);
+}
+)";
+        return;
+    }
     if(texture_unit==0 && user.boss_text) {
         // Reproduce the alpha-only native font input to the guest combiner.
         out += "return vec4(0.0, 0.0, 0.0, texture(tex0, texcoord0).a);\n}\n";
@@ -1933,6 +1972,14 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
                                texcoord_num, texcoord_num, texture_unit);
         }
     }
+
+#ifdef ENABLE_OOT3D_PRESENTATION
+    if (texture_unit < 3 && (user.hd_overlay_units & (1u << texture_unit))) {
+        const unsigned coord=texture_unit==2 && config.texture.texture2_use_coord1 ? 1 : texture_unit;
+        out += fmt::format("return sampleHD{0}(texcoord{1},getLod(texcoord{1} * vec2(textureSize(tex{0},0))) + tex_lod_bias[{0}]);\n}}\n",texture_unit,coord);
+        return;
+    }
+#endif
 
     switch (texture_unit) {
     case 0:

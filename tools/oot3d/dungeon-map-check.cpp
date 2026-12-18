@@ -244,6 +244,24 @@ int main(int argc,char** argv) {
     for(unsigned i=0;i<12;++i)m.F(iconmodel+12+i*4,identity[i]);
     OOT3D::DungeonSides::Hook sides;draw[0]=iconmodel;
     assert(!sides.NativeDraw(m,draw,true) && sides.used==0);
+    // Reuse the same four uploaded quads for two DungeonItems owners. Only
+    // the key model should select HUD digits, without the unused 46 quads.
+    {
+        Memory test=m;
+        test.words[UI+0x10]=iconmodel;
+        test.words[root+0x30]=5;
+        auto hash=OOT3D::HUD::HashStart;
+        for(unsigned i=0;i<16*9;++i)hash=OOT3D::HUD::HashWord(hash,test.words.at(ilive+i*4));
+        for(U32 owner:{cursormodel,keymodel}) {
+            const U32 buffer=test.words.at(owner+4);
+            test.words[buffer]=idesc;test.words[buffer+0x124]=0;test.words[buffer+0x1a0]=ilive;
+            auto regs=draw;regs[0]=owner;
+            assert(sides.NativeDraw(test,regs,true));
+            const auto kind=OOT3D::HUD::FindNumberMesh(hash,4);
+            if(owner==keymodel)assert(kind==OOT3D::HUD::NumberKind::DungeonKeys);
+            else assert(!kind);
+        }
+    }
     for(float fade:{1.f,.5f,0.f,1.f}) {
         world_location_alpha=fade;
         const auto icons=header.DungeonIconGeometry(m,iconmodel);assert(icons && icons->count==4);
@@ -493,6 +511,10 @@ int main(int argc,char** argv) {
             assert(CopyPositions(m,target,dst,src,count*48));
             const auto immediate=m.words;
             for(unsigned q=0;q<count;++q) {
+                if(target==mesh && q>=13 && q<=15) {
+                    for(unsigned i=0;i<12;++i)assert(immediate.at(dst+q*48+4*i)==baseline.at(dst+q*48+4*i));
+                    continue;
+                }
                 if(target==mesh && q!=36 && q!=37)continue;
                 if(target==iconmesh && q==3) {
                     for(unsigned i=0;i<12;++i)assert(m.words.at(dst+q*48+4*i)==baseline.at(dst+q*48+4*i));
@@ -516,8 +538,9 @@ int main(int argc,char** argv) {
             for(unsigned i=0;i<count*48;i+=4)assert(Near(m.F(dst+i),std::bit_cast<float>(immediate.at(dst+i))));
         };
         for(unsigned q=0;q<50;++q)quad(q,0,0,0,0);
+        for(unsigned row=0;row<3;++row)quad(13+row,13,15+50*row,36,36);
         quad(36,261,19+46*2,16,16);quad(37,307,19+46*3,16,16);
-        for(unsigned selected:{2u,3u,5u})verify(mesh,50,selected,false,true,1);
+        for(unsigned selected:{2u,3u,5u,6u,7u})verify(mesh,50,selected,false,true,1);
         for(unsigned q=0;q<4;++q)quad(q,q==3?68:10,q==3?8:112-50*q,24,24);
         for(unsigned selected=5;selected<8;++selected)verify(iconmesh,4,selected,false,true,1);
         for(unsigned selected:{2u,5u,6u,7u})for(bool enabled:{false,true})for(float scale:{.5f,1.f,2.f}) {

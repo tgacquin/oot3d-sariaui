@@ -9,6 +9,32 @@ inline float ReadFloat(const auto& config,const QString& key,float fallback,floa
     const float value=config.value(key,fallback).toFloat(&ok);
     return ok && std::isfinite(value)?std::clamp(value,low,high):fallback;
 }
+inline void LoadItemCounts(const QSettings& config,HUDButtons::Layout& buttons) {
+    // Old counts inherited the icon transform. Fold it into each anchor once
+    // so opening an existing layout leaves both styles in the same place.
+    const auto& icon=buttons.item_icons;
+    const auto legacy=QStringLiteral("HUD/buttons/counts/");
+    const float x=ReadFloat(config,legacy+QStringLiteral("x"),0,-400,400);
+    const float y=ReadFloat(config,legacy+QStringLiteral("y"),0,-240,240);
+    const float scale=ReadFloat(config,legacy+QStringLiteral("scale"),1,.1f,4);
+    const auto load=[&](const QString& prefix) -> PausePrompts::Pose {
+        return {ReadFloat(config,prefix+QStringLiteral("x"),icon.x+(18+x)*icon.scale-18,-2100,2100),
+                ReadFloat(config,prefix+QStringLiteral("y"),icon.y+(13+y)*icon.scale-13,-1250,1250),
+                ReadFloat(config,prefix+QStringLiteral("scale"),scale*icon.scale,.01f,16)};
+    };
+    buttons.native_counts=load(QStringLiteral("HUD/buttons/native_counts/"));
+    buttons.hd_counts=load(QStringLiteral("HUD/buttons/hd_counts/"));
+}
+inline void SaveItemCounts(QSettings& config,const HUDButtons::Layout& buttons) {
+    const auto save=[&](const QString& prefix,const PausePrompts::Pose& pose) {
+        config.setValue(prefix+QStringLiteral("x"),pose.x);
+        config.setValue(prefix+QStringLiteral("y"),pose.y);
+        config.setValue(prefix+QStringLiteral("scale"),pose.scale);
+    };
+    save(QStringLiteral("HUD/buttons/native_counts/"),buttons.native_counts);
+    save(QStringLiteral("HUD/buttons/hd_counts/"),buttons.hd_counts);
+    config.remove(QStringLiteral("HUD/buttons/counts"));
+}
 inline Padding ReadPadding(const auto& config,const QString& prefix) {
     const auto read=[&](const QString& edge,int limit) {
         return std::clamp(config.value(prefix+edge,0).toInt(),-limit,limit);
@@ -45,6 +71,8 @@ inline Layout ReadHUDLayout(const auto& config) {
     value[OutsideMinimap]=value[Minimap];
     static_cast<Padding&>(value)=ReadPadding(config,QStringLiteral("UserHUD/padding/"));
     value.heart_spacing=ReadFloat(config,QStringLiteral("UserHUD/hearts/spacing"),0,-28,28);
+    value.bounce_rupees=config.value(QStringLiteral("UserHUD/rupees/bounce_digits"),false).toBool();
+    value.heart_outlines=config.value(QStringLiteral("UserHUD/hearts/outlines"),true).toBool();
     value.overall_opacity=ReadFloat(config,QStringLiteral("UserHUD/overall_opacity"),1,0,1);
     value.minimap_opacity=ReadFloat(config,QStringLiteral("UserHUD/minimap/opacity"),1,0,1);
     value.overall_scale=ReadFloat(config,QStringLiteral("UserHUD/overall_scale"),1,.5f,2);
@@ -75,6 +103,7 @@ inline QVariantMap HUDSettings(Layout value, int hd_override) {
         settings.insert(prefix+QStringLiteral("scale"),value[i].scale);
     }
     settings.insert(QStringLiteral("UserHUD/minimap_unified"),true);
+    settings.insert(QStringLiteral("UserHUD/rupees/bounce_digits"),value.bounce_rupees);
     settings.insert(QStringLiteral("UserHUD/overall_opacity"),value.overall_opacity);
     settings.insert(QStringLiteral("UserHUD/minimap/opacity"),value.minimap_opacity);
     settings.insert(QStringLiteral("UserHUD/overall_scale"),value.overall_scale);
@@ -87,6 +116,7 @@ inline QVariantMap HUDSettings(Layout value, int hd_override) {
     settings.insert(QStringLiteral("UserHUD/buttons/group_x"),value.button_x);
     settings.insert(QStringLiteral("UserHUD/buttons/group_y"),value.button_y);
     settings.insert(QStringLiteral("UserHUD/hearts/spacing"),value.heart_spacing);
+    settings.insert(QStringLiteral("UserHUD/hearts/outlines"),value.heart_outlines);
     settings.insert(QStringLiteral("UserHUD/magic/height"),value.magic_height);
     settings.insert(QStringLiteral("UserHUD/magic/outer_thickness"),value.magic_outer_thickness);
     settings.insert(QStringLiteral("UserHUD/magic/width"),value.magic_width);

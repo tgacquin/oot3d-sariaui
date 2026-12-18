@@ -34,9 +34,8 @@ inline std::atomic<unsigned> native_lens_draws{0},warped_lens_draws{0},attached_
 // distinguishes unavailable scene history from renderer/projection failures.
 inline std::array<std::atomic<unsigned>,unsigned(ReplayFailure::Count)> replay_failures{};
 inline std::atomic<std::uint64_t> guest_frames{0};
-// The touch shortcut can take two gameplay swaps before the menu draw.
-// The first menu image can share a guest frame number with the preceding gameplay swap.
-inline std::atomic<std::uint64_t> pause_hold_through{0};
+// The guest may need several swaps to sample an opening button or tab touch.
+inline std::atomic<std::uint64_t> pause_input_through{0};
 // Presentation and HID run on different threads. The token pins the exact
 // pre-HUD image belonging to the native or interpolated sample on screen.
 using PauseScene = std::shared_ptr<const unsigned>;
@@ -78,7 +77,7 @@ inline std::uint64_t resume_frame=0, resume_draw_frame=0;
 inline bool resume_presented=false;
 // Gameplay samples already in flight when the presenter freezes. Keep
 // their clean worlds in order so unpausing can show the movement between the
-// button press and the simulation's actual stop, with the returning HUD.
+// last presented sample and the simulation's actual stop, with the returning HUD.
 inline constexpr unsigned MaxOpeningFrames=4;
 struct OpeningWorld {
     PauseScene scene;
@@ -103,7 +102,7 @@ inline void EndOpeningFrames() {
 inline std::atomic<bool> native_pause_active{false};
 inline void ResetPauseHold() {
     std::scoped_lock lock{pause_scene_mutex};
-    pause_hold_through=0;
+    pause_input_through=0;
     single_tick_resume_draw=~std::uint64_t{};
     EndOpeningFrames();
     native_pause_active=false;
@@ -111,41 +110,30 @@ inline void ResetPauseHold() {
     displayed_scene.reset();
     paused_scene.reset();
 }
-inline int BeginPauseHold(std::uint64_t frame) {
-    std::scoped_lock lock{pause_scene_mutex};
-    resume_scene.reset();
-    paused_scene=displayed_scene;
-    resume_at_60hz=displayed_at_60hz;
-    EndOpeningFrames();
-    collecting_opening=bool(paused_scene);
-    awaiting_menu_buffer=collecting_opening;
-    next_opening_frame=displayed_draw_frame+(displayed_interpolated?0:1);
-    // Bound the hold if the game rejects the button during a transition.
-    pause_hold_through=frame+2;
-    return paused_scene ? static_cast<int>(*paused_scene) : -1;
+inline void RequestPauseInput(std::uint64_t frame) {
+    pause_input_through=frame+2;
 }
-// Start can be queued as a native tab touch. Continue holding its first
-// sample while the touch is being delivered, including a repeated guest swap.
 inline bool PauseInputPending(std::uint64_t frame) {
-    const auto through=pause_hold_through.load();
+    const auto through=pause_input_through.load();
     return through && frame<=through;
 }
 inline void ContinuePauseTouch(std::uint64_t frame) {
-    if (PauseInputPending(frame)) pause_hold_through=frame+2;
+    if (PauseInputPending(frame)) pause_input_through=frame+2;
 }
 inline void NativePauseActive(bool active,bool returning_to_play=true) {
     if (native_pause_active.load()==active) return;
     std::scoped_lock lock{pause_scene_mutex};
     if (active) {
         resume_scene.reset();
-        // If a rejected input expired and a new native opening arrives,
-        // use the frame now on screen. A live request keeps its original pin.
-        if (!paused_scene || !PauseInputPending(guest_frames.load())) {
-            paused_scene=displayed_scene;
-            resume_at_60hz=displayed_at_60hz;
-            EndOpeningFrames();
-            awaiting_menu_buffer=bool(paused_scene);
-        }
+        // The HUD accepts input during some messages even though the game
+        // refuses to open the menu. Pin the last presented world only once
+        // the native pause or save controller actually enters its menu.
+        paused_scene=displayed_scene;
+        resume_at_60hz=displayed_at_60hz;
+        EndOpeningFrames();
+        collecting_opening=bool(paused_scene);
+        awaiting_menu_buffer=collecting_opening;
+        next_opening_frame=displayed_draw_frame+(displayed_interpolated?0:1);
     } else {
         awaiting_menu_buffer=false;
         resume_scene=returning_to_play ? paused_scene : PauseScene{};
@@ -155,12 +143,9 @@ inline void NativePauseActive(bool active,bool returning_to_play=true) {
         resume_deadline=resume_frame+4+opening_frames.size();
         resume_presented=false;
         paused_scene.reset();
-        pause_hold_through=0;
+        pause_input_through=0;
     }
     native_pause_active=active;
-}
-inline bool HoldGameplayForPause(std::uint64_t frame, bool menu) {
-    return !menu && (native_pause_active.load() || PauseInputPending(frame));
 }
 // Keep drawing while the presenter catches up. If a surface cannot be
 // restored, the deadline releases gameplay without waiting for an acknowledgement.
@@ -196,15 +181,15 @@ inline bool PresentPauseScene(std::uint64_t frame, bool resized, PauseDisplaySam
     if (sample.menu) {
         collecting_opening=false;
         if (paused_scene && displayed_scene==paused_scene && sample.scene!=paused_scene &&
-            (native_pause_active.load() || PauseInputPending(frame))) {
+            native_pause_active.load()) {
             if (!first_unready_menu_frame) first_unready_menu_frame=frame;
-            // Preserve the visible press frame until the menu actually draws on
+            // Preserve the visible gameplay frame until the menu actually draws on
             // its pinned world. Bound the wait for unsupported render targets.
             if (frame>=*first_unready_menu_frame && frame-*first_unready_menu_frame<8) return true;
         }
         awaiting_menu_buffer=false;
     }
-    if (!resized && HoldGameplayForPause(frame,sample.menu)) {
+    if (!resized && !sample.menu && native_pause_active.load()) {
         if (collecting_opening && sample.scene && sample.draw_frame>=next_opening_frame &&
             opening_frames.size()<(resume_at_60hz ? 2*MaxOpeningFrames : MaxOpeningFrames)) {
             const auto append=[&](const PauseScene& scene,bool intermediate) {
@@ -240,10 +225,6 @@ inline bool PresentPauseScene(std::uint64_t frame, bool resized, PauseDisplaySam
 inline PauseScene MenuBackdrop(std::uint64_t frame, MenuPage page) {
     std::scoped_lock lock{pause_scene_mutex};
     if (page==MenuPage::None) {
-        if (paused_scene && !HoldGameplayForPause(frame,false)) {
-            paused_scene.reset();
-            EndOpeningFrames();
-        }
         if (resume_scene && frame>=resume_frame) {
             // All interpolation slots for the same draw use the same world.
             if (frame>resume_deadline) {

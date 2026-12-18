@@ -385,11 +385,9 @@ static void DrawMultiplayerDefaults(PlayerDefaultsDraft& draft) {
         if(ImGui::Checkbox(label,&v)) draft.setValue(key,v);
     };
     toggle("Use player tunic color","Randomizer/player_color_enabled",false);
-    const unsigned color=draft.value("Randomizer/player_color",0x64ff64u).toUInt();
-    float rgb[]{float((color>>16)&255)/255,float((color>>8)&255)/255,float(color&255)/255};
-    if(ImGui::ColorEdit3("Tunic color",rgb,ImGuiColorEditFlags_NoOptions)) {
-        const auto byte=[](float v){return unsigned(std::clamp(v,0.f,1.f)*255+.5f);};
-        draft.setValue("Randomizer/player_color",(byte(rgb[0])<<16)|(byte(rgb[1])<<8)|byte(rgb[2]));
+    std::uint32_t color=draft.value("Randomizer/player_color",0x64ff64u).toUInt();
+    if(OOT3D::MultiplayerSettings::EditTunicColor(color)) {
+        draft.setValue("Randomizer/player_color",color);
         draft.setValue("Randomizer/player_color_enabled",true);
     }
     toggle("Show activity log","Multiplayer/activity_log",true);

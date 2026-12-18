@@ -91,6 +91,34 @@ int main() {
         m.words[OOT3D::SaveMenu::Owner+0x28]=0;
     }
 
+    // A brief or held Back press in every equip phase closes exactly once
+    // on return to browsing. Do not forward a held sword input on resume.
+    for(U32 start:{9u,10u,11u})for(bool held:{false,true}) {
+        input={};page(start,0);
+        poll(MenuInput::B,false,0);
+        const auto raw=held?MenuInput::B:0u;
+        for(U32 state=start;state<=11;++state) {
+            page(state,0);
+            for(int i=0;i<12;++i)poll(raw,false,0);
+        }
+        page(2,0);poll(raw,true,0,30);
+        assert(input.target==MenuInput::Target::Close && input.last_page==MenuInput::Target::Items);
+        m.words[0x54ac4c]=0;poll(raw,false,0);
+        m.words[UI+0x14]=0;poll(raw,false,0);
+        poll(0,false,0);poll(MenuInput::B,false,MenuInput::B);
+        m.words[UI+0x14]=1;m.words[0x54ac4c]=0x01000000;
+    }
+    input={};
+    for(U32 state:{2u,8u,12u}) {
+        page(state,0);poll(0,false,0);poll(MenuInput::B,false,MenuInput::B);
+        page(2,0);poll(0,false,0);
+    }
+    page(9,0);poll(MenuInput::B,false,0);
+    page(0,2);poll(0,false,0);page(2,0);poll(0,false,0);
+    page(11,0);poll(MenuInput::B,false,0);
+    m.words[UI+0x14]=0;poll(0,false,0);
+    m.words[UI+0x14]=1;page(2,0);poll(0,false,0);
+
     // Start/Select are remapped before the Items shortcut. A remembered
     // world map cannot be opened during a rematch, so open Items directly.
     for(bool swap:{false,true}) {
@@ -116,7 +144,7 @@ int main() {
     m.words[OOT3D::BossChallenge::Owner+8]=0;
     m.words[UI+0x14]=1;
 
-    // The display hold starts once per opening press, with either mapping.
+    // The opening request starts once per press, with either mapping.
     m.words[UI+0x14]=0;
     for (U32 button : {MenuInput::Start,MenuInput::Select}) {
         input={};
@@ -139,6 +167,26 @@ int main() {
     ResetPauseHold();
     const auto native=std::make_shared<const unsigned>(0);
     const auto midpoint=std::make_shared<const unsigned>(1);
+    // Death Mountain Crater heat warning: repeated presses produce native and
+    // intermediate gameplay frames, but the native menu never becomes active.
+    for (auto key : {MenuInput::Select,MenuInput::Start}) {
+        ResetPauseHold();input={};m.words[UI+0x14]=0;
+        for (input_frame=9663;input_frame<9699;++input_frame) {
+            const bool press=(input_frame-9663)%12==0;
+            U32 buttons=press?key:0;
+            const bool touch=input.Filter(m,buttons,true,input_frame);
+            if (input.opening_pressed) RequestPauseInput(input_frame);
+            else if (touch) ContinuePauseTouch(input_frame);
+            for (bool intermediate : {true,false}) {
+                const auto scene=intermediate?midpoint:native;
+                assert(!PresentPauseScene(input_frame,false,
+                    {false,scene,false,input_frame,intermediate,true}));
+                assert(displayed_scene==scene && !paused_scene && opening_frames.empty());
+            }
+            assert(!awaiting_menu_buffer && !MenuBackdrop(input_frame,MenuPage::None));
+        }
+    }
+    ResetPauseHold();m.words[UI+0x14]=1;
     PauseDisplayBuffers displays;
     displays.Transfer(0x1000,PauseDisplaySample{false,native});
     displays.Transfer(0x2000,PauseDisplaySample{false,midpoint});
@@ -151,12 +199,13 @@ int main() {
         for (const auto& opening : {native,midpoint}) {
             ResetPauseHold();
             guest_frames=100;
-            assert(!PresentPauseScene(100,false,{false,opening}));
-            BeginPauseHold(100);
+            assert(!PresentPauseScene(100,false,{false,opening==native?midpoint:native}));
+            RequestPauseInput(100);
             ContinuePauseTouch(101);
-            assert(PresentPauseScene(103,false,{false,native}));
+            assert(!PresentPauseScene(102,false,{false,opening}));
             guest_frames=103;
             NativePauseActive(true);
+            assert(PresentPauseScene(103,false,{false,native}));
             assert(MenuBackdrop(104,page)==opening);
             assert(!PresentPauseScene(104,false,{true,opening}));
             assert(PresentPauseScene(105,false,{false,native}));
@@ -174,15 +223,14 @@ int main() {
         }
     }
     // Remembered Map: four menu-tagged preparation swaps precede the
-    // first draw using the world pinned on the Start press.
+    // first draw using the world pinned when the game accepted the pause.
     for (bool backdrop_available : {true,false}) {
         ResetPauseHold();
         guest_frames=1292;
         PresentPauseScene(1292,false,{false,midpoint,false,1291,true});
-        BeginPauseHold(1292);
+        NativePauseActive(true);
         assert(PresentPauseScene(1293,false,{false,native,false,1292}));
         guest_frames=1294;
-        NativePauseActive(true);
         for (unsigned frame=1296;frame<1300;++frame)
             assert(PresentPauseScene(frame,false,{true,{}}) && displayed_scene==midpoint);
         assert(MenuBackdrop(1299,MenuPage::Map)==midpoint);
@@ -202,11 +250,10 @@ int main() {
         const auto next=std::make_shared<const unsigned>(2);
         guest_frames=102;
         PresentPauseScene(102,false,{false,midpoint,false,101,true});
-        BeginPauseHold(102);
+        NativePauseActive(true);
         assert(PresentPauseScene(102,false,{false,native,false,101}));
         assert(PresentPauseScene(103,false,{false,native,false,101})); // Repeated LCD transfer.
         assert(PresentPauseScene(103,false,{false,next,false,102}));
-        NativePauseActive(true);
         assert(MenuBackdrop(106,page)==midpoint);
         PresentPauseScene(107,false,{true,midpoint});
         guest_frames=140;
@@ -232,14 +279,13 @@ int main() {
             const auto last=std::make_shared<const unsigned>(4);
             guest_frames=915;
             PresentPauseScene(915,false,{false,native,false,914,pin_midpoint,true});
-            BeginPauseHold(915);
+            NativePauseActive(true);
             if (pin_midpoint)
                 PresentPauseScene(915,false,{false,midpoint,false,914,false,true,native});
             if (submitted_midpoint)
                 PresentPauseScene(916,false,{false,middle,false,915,true,true});
             PresentPauseScene(916,false,{false,last,false,915,false,true,middle});
             PresentPauseScene(917,false,{false,last,false,915,false,true,middle});
-            NativePauseActive(true);
             guest_frames=951;
             NativePauseActive(false);
             std::vector<PauseScene> expected{native};
@@ -267,7 +313,7 @@ int main() {
         ResetPauseHold();
         guest_frames=200;
         PresentPauseScene(200,false,{false,midpoint});
-        BeginPauseHold(200);NativePauseActive(true);
+        NativePauseActive(true);
         guest_frames=205;NativePauseActive(false,scenario!=0);
         if (scenario==1) PresentPauseScene(205,true,{false,native}); // Resize.
         if (scenario==2) ResetPauseHold();

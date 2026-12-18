@@ -130,12 +130,63 @@ int main() {
             menu_page=page;
             assert(!replay.Complete(frame));
             assert(replay.Begin(frame,123));
-            replay.menu=true;
+            replay.ObserveMenu();
             assert(replay.Complete(++frame));
         }
         menu_page=None;
         assert(!replay.Complete(frame));
 
+    }
+    {
+        using enum MenuPage;
+        // A matched pane must be drawn over the same pause dimmer on both frames.
+        for(auto page:{Items,Gear,Map,Save,Death,FileSelect,NameEntry}) {
+            menu_page=page;
+            ReplayFrame replay;
+            PresentationClock clock;
+            assert(replay.Begin(10,123));
+            replay.ObserveFade(0,.7f);
+            assert(clock.Next(11,0,replay.Complete(11),0,60)==Presentation::Native);
+            assert(replay.Begin(11,123));
+            replay.ObserveMenu(); // Matching geometry behind the dimmer is insufficient.
+            replay.ObserveFade(0,.7f);
+            assert(!replay.Complete(12));
+            replay.ObserveMenu();
+            assert(!replay.CanSampleFade());
+            const bool pause=page==Items || page==Gear || page==Map;
+            assert(clock.Next(12,0,replay.Complete(12),17,60)==
+                   (pause?Presentation::Pair:Presentation::Native));
+            replay.ObserveFade(0,.1f);
+            assert(!replay.Complete(12));
+            assert(replay.Begin(12,123));
+            replay.ObserveFade(0,.7f);
+            replay.ObserveMenu();
+            assert(!replay.Complete(13)); // Previous frame had multiple fades.
+        }
+        menu_page=Items;
+        ReplayFrame first;
+        assert(first.Begin(10,123));
+        first.ObserveFade(0,.7f);
+        first.ObserveMenu();
+        assert(!first.Complete(11));
+        const auto next=[&](unsigned frame,unsigned address,float gray,float alpha) {
+            auto replay=first;
+            assert(replay.Begin(frame,address));
+            replay.ObserveFade(gray,alpha);
+            replay.ObserveMenu();
+            return replay.Complete(frame+1);
+        };
+        assert(next(11,123,0,.7f));
+        assert(!next(11,123,0,.8f));
+        assert(!next(11,123,1,.7f));
+        assert(!next(12,123,0,.7f));
+        assert(!next(11,124,0,.7f));
+        menu_page=Gear;
+        assert(!next(11,123,0,.7f));
+        menu_page=Items;
+        ++native_scene;
+        assert(!next(11,123,0,.7f));
+        menu_page=None;
     }
     target_fps=200;assert(TargetFPS()==120);target_fps=1;assert(TargetFPS()==30);
     target_fps=75;display_refresh_rate=144;match_refresh_rate=true;assert(TargetFPS()==120);

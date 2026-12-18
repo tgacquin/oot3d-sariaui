@@ -216,20 +216,30 @@ int main(int argc,char** argv) {
     const auto before=m.words;
     const auto top=F::Atlas(m,false),bottom=F::Atlas(m,true);
     assert(top.count==184 && bottom.count==184 && before==m.words);
+    // The file list hides the copy arrow. Stone faces use a half-texel inset
+    // to avoid sampling the adjacent artwork when the atlas is scaled.
+    auto expected=original;
+    std::fill_n(expected.positions.begin()+171*12,12,0.f);
+    for(unsigned v=0;v<4;++v)expected.colors[171*16+v*4+3]=0;
+    for(unsigned q:{125u,129u,133u,137u,144u,151u,158u})for(unsigned i=0;i<8;++i) {
+        const float inset=.5f/(i%2?256:512);
+        auto& uv=expected.uvs[q*8+i];
+        uv=uv==0?inset:1-inset;
+    }
     for(unsigned q=0;q<184;++q) {
         const auto& visible=F::BackQuad(q)?bottom:top;
         const auto& hidden=F::BackQuad(q)?top:bottom;
         for(unsigned v=0;v<12;++v) {
-            assert(visible.positions[q*12+v]==original.positions[q*12+v]);
+            assert(visible.positions[q*12+v]==expected.positions[q*12+v]);
             assert(hidden.positions[q*12+v]==0);
         }
     }
-    assert(top.colors==original.colors && top.uvs==original.uvs);
+    assert(top.colors==expected.colors && top.uvs==expected.uvs);
     // All four edges follow the transformed card and its opacity. Parked or
     // collapsed stones produce no shadows over unrelated UI.
     F::Layout shadow_layout;shadow_layout.stones={13,-7,1.6f};
     const auto shadow_atlas=F::Atlas(m,false,shadow_layout);
-    const auto shadow_geo=F::StoneShadows(shadow_atlas);assert(shadow_geo.count==72);
+    const auto shadow_geo=F::StoneShadows(shadow_atlas);assert(shadow_geo.count==10*9);
     for(unsigned stone=0;stone<3;++stone) {
         const auto box=F::Bounds(shadow_atlas,6+stone*37,8+stone*37);
         const auto* v=shadow_geo.positions.data()+stone*9*12;
@@ -267,8 +277,8 @@ int main(int argc,char** argv) {
         F::Layout edit;edit.parts[part]={17,-9,1.5f};
         const auto changed=F::Atlas(m,false,edit);
         for(unsigned q=0;q<184;++q)if(!F::BackQuad(q))for(unsigned v=0;v<4;++v) {
-            const float x=original.positions[q*12+v*3],y=original.positions[q*12+v*3+1];
-            const bool moved=F::QuadPart(q)==part;
+            const float x=expected.positions[q*12+v*3],y=expected.positions[q*12+v*3+1];
+            const bool moved=q!=171 && F::QuadPart(q)==part;
             assert(changed.positions[q*12+v*3]==(moved?17+bounds[part].X()+1.5f*(x-bounds[part].X()):x));
             assert(changed.positions[q*12+v*3+1]==(moved?-9+bounds[part].Y()+1.5f*(y-bounds[part].Y()):y));
         }
@@ -283,7 +293,7 @@ int main(int argc,char** argv) {
     for(unsigned q=0;q<6;++q)for(unsigned v=0;v<12;++v)assert(uncut.positions[q*12+v]==confirm.positions[q*12+v]);
     for(unsigned q=134;q<=147;++q)for(unsigned v=0;v<4;++v) {
         assert(uncut.positions[q*12+v*3]==confirm.positions[q*12+v*3]);
-        assert(uncut.uvs[q*8+v*2]==confirm.uvs[q*8+v*2]);
+        assert(uncut.uvs[q*8+v*2]==expected.uvs[q*8+v*2]);
     }
     for(unsigned part:{F::DeleteCancel,F::DeleteErase}) {
         for(float offset:{-500.f,500.f})for(float scale:{.1f,1.f,4.f})for(float x:{-400.f,0.f,400.f}) {
@@ -364,6 +374,12 @@ int main(int argc,char** argv) {
                     native.positions[q*12+v*3]+=x-raw.left+400-40*(frame/2);
                     native.positions[q*12+v*3+1]+=y-raw.top;
                 }
+            }
+            // Keep the controller's per-slot anchors synchronized with the simulated atlas.
+            for(unsigned i=0;i<3;++i) {
+                const auto raw=F::Bounds(native,6+i*37,8+i*37);
+                m.words[0x55b5f8+4*i]=std::bit_cast<U32>(raw.left);
+                m.words[0x55b604+4*i]=std::bit_cast<U32>(raw.top);
             }
             m.Floats(pos,native.positions);F::exchange_frames=frame;
             std::array<F::Rect,F::Count> bs{};
@@ -715,10 +731,19 @@ int main(int argc,char** argv) {
     {
         Memory selection;
         OOT3D::MasterQuest::choosing=false;OOT3D::MasterQuest::cancelling=false;
-        for(unsigned state:{3u,14u,8u,10u})for(unsigned index=0;index<=3;++index) {
+        for(unsigned state:{3u,8u,10u})for(unsigned index=0;index<=3;++index) {
             selection.words[F::Owner+0x10]=state;
-            selection.words[F::Owner+(state==3?0x14:state==14?0x1c:0x18)]=index;
-            assert(F::FocusedStone(selection,false)==(index>=3?F::FocusCount:state==3 || state==14?index:F::Start+index));
+            selection.words[F::Owner+(state==3?0x14:0x18)]=index;
+            assert(F::FocusedStone(selection,false)==(index>=3?F::FocusCount:state==3?index:F::Start+index));
+        }
+        // Copy offers the two destinations other than the source, in slot order.
+        selection.words[F::Owner+0x10]=14;
+        constexpr unsigned destinations[3][2]={{1,2},{0,2},{0,1}};
+        for(unsigned source=0;source<=3;++source)for(unsigned row=0;row<=2;++row) {
+            selection.words[F::Owner+0x14]=source;
+            selection.words[F::Owner+0x1c]=row;
+            const unsigned focus=source<3 && row<2?destinations[source][row]:F::FocusCount;
+            assert(F::FocusedStone(selection,false)==focus);
         }
         selection.words[F::Owner+0x10]=37;
         for(unsigned index=0;index<2;++index) {
@@ -906,7 +931,7 @@ int main(int argc,char** argv) {
             if(sh.Drawing()) {
                 assert(!h.top.Pending() && !h.backgrounds.Pending());
                 assert(h.ModelTransform(m,model).x==40);
-                assert(sh.geometry.count==(h.name_frame?9u:h.return_frame?45u:h.quest_frame?18u:72u));
+                assert(sh.geometry.count==(h.name_frame?9u:h.return_frame?45u:h.quest_frame?18u:90u));
             }
             h.Resume(m,regs);
         }
@@ -953,7 +978,7 @@ int main(int argc,char** argv) {
     hook.Bottom(m,regs);assert(regs[15]==0x41f2e4 && !hook.bottom.Pending());
     // Four original brown panels: two touching panels per independently editable stack.
     namespace BG=OOT3D::FileBackground;
-    const auto background_bytes=Read(std::string(argv[2])+"/menu/01_US_ENGLISH/common_bg01.ctxb");
+    const auto background_bytes=Read(std::string(argv[2])+"/misc/common_bg01.ctxb");
     const auto background=BG::MakePixels(background_bytes);assert(background);
     assert(!BG::MakePixels({}));
     for(unsigned i=0;i<background->size();++i)
@@ -1293,9 +1318,19 @@ int main(int argc,char** argv) {
     assert(std::abs(F::Bounds(entering_shadow,8,8).left-center.left-
         (entering_transform.x-F::NameTransform(nl,F::Keyboard,1).x))<.001f);
     const auto moved_names=F::NameAtlas(m,1,nl,1);
-    assert(moved_names.count==15); // Hidden confirmations and pressed keys stay hidden.
-    assert(std::abs(F::Bounds(moved_names,7,9).X()-27)<.001f);
-    assert(std::abs(F::Bounds(moved_names,11,13).X()-300)<.001f);
+    assert(moved_names.count==14); // Skip the eight-marker backing at quad 7 as well as parked controls.
+    assert(std::abs(F::Bounds(moved_names,6,8).X()-27)<.001f);
+    assert(std::abs(F::Bounds(moved_names,10,12).X()-300)<.001f);
+    // Native quad 7 is still the anchor for the letters. Only the insertion
+    // cursor (46) should render a two-pixel underline in this 20px field.
+    auto cursor_atlas=native_names;
+    std::copy_n(cursor_atlas.positions.begin()+7*12,12,cursor_atlas.positions.begin()+46*12);
+    m.Floats(np+0x1000,cursor_atlas.positions);
+    const auto with_cursor=F::NameAtlas(m,1,nl,1);
+    assert(with_cursor.count==15);
+    const auto underline=F::Bounds(with_cursor,14,14);
+    assert(std::abs(underline.bottom-underline.top-2*.8f)<.001f);
+    m.Floats(np+0x1000,native_names.positions);
     nl.name_parts[F::KeyboardBackground]={};
     const auto split=F::NameAtlas(m,0,nl,1);
     assert(split.count>100 && split.count<256);
@@ -1428,11 +1463,8 @@ int main(int argc,char** argv) {
             const auto read_float=[&](U32 address){return std::bit_cast<float>(*m.Read(address));};
             const float draw_x=read_float(glyph_view)*x+read_float(glyph_view+12);
             const float draw_y=read_float(glyph_view+20)*y+read_float(glyph_view+28);
-            const auto field=F::Bounds(moved_names,6,6);
+            const auto& field=underline;
             assert(std::abs(draw_x-(field.left+40+(2+22*index+offset)*.8f))<.001f);
-            // Only the slot backing is cropped to an underline; glyphs retain
-            // their original placement within the full twenty-pixel field.
-            assert(std::abs(field.bottom-field.top-2*.8f)<.001f);
             assert(std::abs(draw_y-(field.bottom-(20-2-offset)*.8f))<.001f);
         }
     }
@@ -1470,9 +1502,9 @@ int main(int argc,char** argv) {
     nt=naming.ModelTransform(m,name);
     assert(std::abs(nt.x-(57+(75-400)*.8f))<.001f && nt.y==24);
     const auto name_confirm=F::NameAtlas(m,1,nl,1);
-    assert(name_confirm.count==24); // 10 prompt pieces + 7 pieces per stone.
-    assert(std::abs(F::Bounds(name_confirm,10,12).X()-(96-12))<.001f);
-    assert(std::abs(F::Bounds(name_confirm,10,12).right-F::Bounds(name_confirm,10,12).left-124*.7f)<.001f);
+    assert(name_confirm.count==23); // 9 visible prompt pieces + 7 pieces per stone.
+    assert(std::abs(F::Bounds(name_confirm,9,11).X()-(96-12))<.001f);
+    assert(std::abs(F::Bounds(name_confirm,9,11).right-F::Bounds(name_confirm,9,11).left-124*.7f)<.001f);
     m.words[F::NameOwner+0x2c]=0;
     assert(naming.ModelTransform(m,cursor_model).sx==.7f);
     m.words[F::NameOwner+0x2c]=1;

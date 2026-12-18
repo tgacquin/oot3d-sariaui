@@ -11,6 +11,7 @@ struct MenuInput {
     enum class Target { None, OpenLast, Close, Map, Items, Gear };
     static constexpr U32 Select=4, Start=8, B=2, R=0x100, L=0x200;
     U32 previous=0,consumed=0;
+    U32 equip_exit_play=0;
     unsigned ticks=0;
     std::uint64_t opening_frame=0;
     bool save_press=false;
@@ -19,7 +20,7 @@ struct MenuInput {
     Target last_page=Target::Items;
     bool pause_tabs=false,map_page=false;
     bool opening_pressed=false;
-    void Cancel() {ticks=0;target=Target::None;save_press=false;}
+    void Cancel() {ticks=0;target=Target::None;save_press=false;equip_exit_play=0;}
     bool HiddenTouch(unsigned x,unsigned y) const {
         return pause_tabs && x<256 && y>=198 && y<240 &&
             (map_page || (x>=140 && x<198));
@@ -53,12 +54,30 @@ struct MenuInput {
             return false;
         }
         save_press=false;
-        if(raw&(B|Start)) {
+        // During flight (9), commit (10) and the landing pulse (11), the
+        // Items controller ignores Back. Keep the press until native cleanup
+        // returns to browsing. State 8 still uses B to cancel target selection.
+        const bool equipping=pause_tabs && !closing && !gear && items>=9 && items<=11;
+        if(equip_exit_play && (equip_exit_play!=play || !pause_tabs || closing ||
+                               gear || (!equipping && items!=2)))equip_exit_play=0;
+        if(equipping && (edges&B) && !(raw&Start)) {
+            Cancel();
+            equip_exit_play=play;
+            consumed|=B;
+            buttons&=~B; // Do not carry a held press into gameplay.
+        }
+        if((buttons&B) || (raw&Start)) {
             opening_pressed=(edges&Start) && !(raw&B) && !pause_tabs &&
                 m.Read(0x50af34+0x34).value_or(0)==2;
             Cancel();
             if(opening_pressed) {save_press=true;opening_frame=frame;}
             return false;
+        }
+        if(equip_exit_play) {
+            if(equipping)return false;
+            equip_exit_play=0;
+            target=Target::Close;
+            ticks=10; // Same native Back touch as Select, even after a short tap.
         }
         // Native states 7/8/9 have accepted Items/Gear/Map touch-down.
         // Send touch-up immediately so the game can commit the tab.

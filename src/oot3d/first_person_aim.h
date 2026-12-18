@@ -99,7 +99,17 @@ struct State {
     std::array<float,2> velocity{};
     std::array<double,2> fraction{};
     std::array<int,2> mouse_step{};
+    std::array<float,2> right_stick{};
     bool manual{};
+    template<class Read,class Sample> U32 ReadAxis(unsigned step,U32 pad,bool live,Read read,Sample sample) {
+        // Pitch runs first. Use one stick for the whole turn, even if HID polls
+        // between the two loads. Keep movement and menu input untouched.
+        if(step==PitchInput)right_stick=live?sample():std::array<float,2>{};
+        if(!live || right_stick==std::array<float,2>{})return ReadAimAxis(step,pad,live,read);
+        // The native Circle Pad conversion rounds each axis to +/-62 units.
+        return std::bit_cast<U32>(std::round(right_stick[step==PitchInput?1:0]*62.f));
+    }
+
     float Stick(unsigned axis, float target) {
         auto& speed = velocity[axis];
         const float smoothing = (speed * target < 0 || std::abs(target) > std::abs(speed))
@@ -138,7 +148,8 @@ struct State {
             } else fraction={};
         }
         const int delta=int(Stick(axis,native*sensitivity.load()))+mouse_step[axis];
-        manual|=delta!=native;
+        // The game's gyro idle check only knows about the physical Circle Pad.
+        manual|=delta!=native || (native!=0 && right_stick!=std::array<float,2>{});
         r[0]=static_cast<U32>(delta);
     }
 };

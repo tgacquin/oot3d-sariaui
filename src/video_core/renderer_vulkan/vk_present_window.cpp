@@ -656,7 +656,7 @@ void PresentWindow::CopyToSwapchain(Frame* frame, bool repeat) {
         // redraw so moving/closing translucent GUI windows leaves no trails.
         bool reuse_background=repeat;
 #ifdef ENABLE_OOT3D_PRESENTATION
-        // Decide at presentation so frames queued before the press also freeze.
+        // Decide at presentation so queued gameplay frames respect a confirmed pause.
         if (!repeat) {
             const auto& sample=frame->oot_pause_sample;
             const int image=sample.scene ? static_cast<int>(*sample.scene) : -1;

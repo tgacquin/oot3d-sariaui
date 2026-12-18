@@ -217,6 +217,39 @@ struct ReplayFrame {
     unsigned epoch{};
     bool failed{},world{},menu{};
     MenuPage page=MenuPage::None;
+    std::uint32_t scene{};
+    bool continuous{}, multiple_fades{}, world_after_fade{}, previous_backdrop{};
+    bool previous_pause_dimmer{}, menu_after_fade{};
+    float previous_alpha{}, previous_gray{}, fade_alpha{}, fade_gray{};
+    bool PauseDimmer() const {
+        // Items, Gear and Map draw a fixed black scrim under the sliding panes.
+        return (page==MenuPage::Items || page==MenuPage::Gear || page==MenuPage::Map) &&
+            !multiple_fades && fade_gray==0 && fade_alpha==.7f;
+    }
+    void ObserveMenu() {
+        menu=true;
+        if(fade_alpha>0)menu_after_fade=true;
+    }
+    void ObserveWorld() {
+        world=true;
+        // A full-screen backdrop can hide the environment while actors still
+        // animate over it. Keep its alpha history for the next fade step.
+        if (fade_alpha>0) world_after_fade=true;
+    }
+    void ObserveFade(float gray,float alpha) {
+        if (alpha>0) world_after_fade=menu_after_fade=false;
+        if (alpha>0 && fade_alpha>0) multiple_fades=true;
+        if (alpha>=fade_alpha) { fade_gray=gray; fade_alpha=alpha; }
+    }
+    bool CanSampleFade() const {
+        // A new scene or a sudden change of overlay can expose unrelated LCD content.
+        return continuous && !multiple_fades &&
+            (previous_alpha==0 || fade_alpha==0 || previous_gray==fade_gray) &&
+            std::abs(fade_alpha-previous_alpha)<=.25f && !(fade_alpha==1 && previous_alpha==1);
+    }
+    float SampleFade(float fraction) const {
+        return std::lerp(previous_alpha,fade_alpha,fraction);
+    }
     void Reset() {*this={};}
     void Fail(ReplayFailure reason) {
         if(!failed) {++replay_failures[unsigned(reason)];last_failure=reason;}
@@ -224,14 +257,35 @@ struct ReplayFrame {
     }
     bool Begin(std::uint64_t next,std::uint32_t address) {
         if(frame!=next || epoch!=generation.load()) {
-            *this={next,address,generation.load(),false,false,false,menu_page.load()};return true;
+            const auto next_epoch=generation.load();
+            const auto next_page=menu_page.load();
+            const auto next_scene=native_scene.load();
+            const bool adjacent=frame && next==*frame+1 && target==address && epoch==next_epoch &&
+                next_page==page && scene==next_scene && !failed;
+            const bool adjacent_world=adjacent && page==MenuPage::None && world;
+            const bool backdrop=adjacent_world && world_after_fade;
+            const bool single=adjacent_world && !multiple_fades;
+            const bool pause_dimmer=adjacent && PauseDimmer();
+            const float alpha=fade_alpha, gray=fade_gray;
+            *this={next,address,next_epoch,false,false,false,next_page};
+            scene=next_scene;
+            continuous=single;
+            previous_backdrop=backdrop;
+            previous_pause_dimmer=pause_dimmer;
+            previous_alpha=alpha;
+            previous_gray=gray;
+            return true;
         }
         if(target!=address)Fail(ReplayFailure::Target);
         return false;
     }
     bool Complete(std::uint64_t completed) const {
+        const bool steady_backdrop=previous_backdrop && world_after_fade &&
+            previous_gray==fade_gray && previous_alpha==fade_alpha;
+        const bool steady_pause=previous_pause_dimmer && menu_after_fade && PauseDimmer();
         return Replaying() && frame && completed && *frame==completed-1 &&
-            epoch==generation.load() && page==menu_page.load() && (world || menu) && !failed;
+            epoch==generation.load() && page==menu_page.load() && (world || menu) && !failed &&
+            (fade_alpha==0 || (scene==native_scene.load() && (CanSampleFade() || steady_backdrop || steady_pause)));
     }
 };
 }

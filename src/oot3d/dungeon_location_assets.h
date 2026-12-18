@@ -6,21 +6,18 @@
 #include "oot3d/ui_language.h"
 
 namespace OOT3D::DungeonLocation {
-constexpr unsigned Width=256,Height=512;
-using PaperPixels=std::array<std::uint32_t,256*256/4>; // Native ETC1A4.
-using TitlePixels=std::array<std::uint32_t,Width*Height>;
-struct Assets {PaperPixels paper{};TitlePixels titles{};unsigned available=0;};
-inline Common::AtomicSharedPtr<const Assets> assets;
-inline auto GetAssets() {return assets.load();}
 constexpr std::array<std::u16string_view,12> Archives{u"ydan.zar",u"ddan.zar",u"bdan.zar",u"bmori1.zar",
     u"hidan.zar",u"mizusin.zar",u"jyasinzou.zar",u"hakadan.zar",u"hakadan_ch.zar",
     u"ice_doukutu.zar",u"men.zar",u"ganontika.zar"};
 constexpr std::array<std::string_view,12> Titles{"dg_deku","dg_dod","dg_jab2","dg_forest","dg_fire",
     "dg_water","dg_soul","dg_dark","dg_idosoko","dg_ice","dg_gerudo","dg_ganon"};
-constexpr unsigned Tiled(unsigned x,unsigned y,unsigned width=Width) {
-    unsigned m=0;for(unsigned b=0;b<3;++b)m|=((x>>b)&1)<<(2*b)|((y>>b)&1)<<(2*b+1);
-    return ((y/8)*(width/8)+x/8)*64+m;
-}
+constexpr unsigned Width=256,Height=32;
+using PaperPixels=std::array<std::uint32_t,256*256/4>; // Native ETC1A4.
+constexpr unsigned TitleWords=Width*Height/2; // Two native IA8 texels per word.
+using TitlePixels=std::array<std::uint32_t,TitleWords*Titles.size()>;
+struct Assets {PaperPixels paper{};TitlePixels titles{};unsigned available=0;};
+inline Common::AtomicSharedPtr<const Assets> assets;
+inline auto GetAssets() {return assets.load();}
 inline std::optional<unsigned> TitleIndex(unsigned scene) {
     if(scene<10)return scene;
     if(scene==11)return 10;
@@ -55,10 +52,8 @@ inline bool LoadTitle(Assets& out,unsigned index,std::span<const std::uint8_t> b
         if(LE32(source,0)!=0x62787463 || LE32(source,4)!=size || LE32(source,8)!=1 ||
            LE32(source,20)!=72 || LE32(source,36)!=256*32*2 ||
            LE32(source,44)!=(256|(32<<16)) || LE32(source,48)!=0x14016758)return false;
-        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<256;++x) {
-            const auto p=72+Tiled(x,y)*2;const unsigned a=source[p],l=source[p+1];
-            out.titles[Tiled(x,index*32+y)]=(l<<24)|(l<<16)|(l<<8)|a;
-        }
+        // Keep each title's original swizzle and bytes for both texture-pack hash modes.
+        for(unsigned i=0;i<TitleWords;++i)out.titles[index*TitleWords+i]=LE32(source,72+i*4);
         out.available|=1u<<index;return true;
     }
     return false;

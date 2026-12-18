@@ -6,6 +6,7 @@
 #include <span>
 
 #ifdef ENABLE_OOT3D_PRESENTATION
+#include "oot3d/ganondorf_cape.h"
 #include "oot3d/interpolation_replay.h"
 #include "oot3d/interpolation_pose.h"
 #include "oot3d/heart_pulse.h"
@@ -154,6 +155,7 @@ public:
         u32 address, const OOT3D::SunVisibility::Context& context) override;
     void ResetSunDepth() override;
     std::optional<std::pair<unsigned, bool>> OotHudMesh(bool* counter=nullptr);
+    const OOT3D::Interpolation::ReplayFrame& OotReplayFrame() const { return oot_replay_frame; }
     bool OotMidpointReady() const {
         return oot_replay_frame.Complete(OOT3D::Interpolation::guest_frames.load()) &&
             oot_replay_slots[0].layer && oot_replay_slots[0].layer->Visible();
@@ -198,7 +200,8 @@ private:
     bool oot_backdrop_menu_drawn = false;
     PAddr oot_sky_target = 0;
     bool oot_sky_finished = false;
-    std::optional<VideoCore::SurfaceParams> oot_sky_depth;
+    std::optional<VideoCore::SurfaceParams> oot_sky_color, oot_sky_depth;
+    void FinishOotSky(PAddr source);
     static_assert(SceneEffects::SkySlots >= 1 + OOT3D::Interpolation::MaxRateSamples);
     std::array<SceneEffects::SkyReference, SceneEffects::SkySlots> oot_sky_refs{};
     bool OotSkyMesh(bool dome_only);
@@ -220,6 +223,7 @@ private:
         OOT3D::CircleWipe::History<HardwareVertex> circle_wipe;
         OOT3D::SunFlare::History<HardwareVertex> sun_flare;
         OOT3D::Interpolation::MenuGeometry::History<HardwareVertex> menu_geometry;
+        OOT3D::GanondorfCape::History cape;
         OOT3D::Interpolation::SurfaceEffects::History effects;
         OOT3D::Interpolation::Debris::History debris;
         OOT3D::Interpolation::Waterfall::History waterfall;
@@ -236,6 +240,7 @@ private:
     OOT3D::Interpolation::RateClock oot_rate_clock;
     OOT3D::Widescreen::LetterboxHistory oot_bars;
     std::optional<std::array<float,2>> oot_bar_transform;
+    std::optional<float> oot_fade_alpha_override;
     OOT3D::Interpolation::RatePlan oot_rate_plan;
     OOT3D::Interpolation::ReplayFrame oot_replay_frame;
     OOT3D::Interpolation::ColorClears oot_color_clears;
@@ -421,6 +426,8 @@ private:
     HDFontCache hd_fonts;
     WorldMapPack world_map_pack;
     bool oot_world_map_pack=false;
+    unsigned oot_hd_overlay_units=0;
+    bool oot_boss_border_pack=false;
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
     std::array<std::unique_ptr<Surface>,2> pause_images;

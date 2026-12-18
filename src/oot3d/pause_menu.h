@@ -407,6 +407,12 @@ template<class M> bool MapPage(M& m) {
     return !SaveMenu::BackdropActive(m) && m.Read(0x5066f8+0x34)==std::optional<U32>{0} &&
         m.Read(0x50446c+0x18)==std::optional<U32>{0};
 }
+// The native map draw at 0x42da5c selects its type-8 question-mark sprite
+// when +0x5c is set on the non-dungeon branch. The controller updates this
+// flag before it draws either a remembered map or a newly selected tab.
+template<class M> bool UnavailableMap(M& m) {
+    return MapPage(m) && m.Read(0x4fda6c+0x50).value_or(1)!=1 && m.Read(0x506cb0+0x5c)==1;
+}
 template<class M> bool DungeonPage(M& m) {
     return MapPage(m) && (m.Read(0x506cb0+0x38).value_or(0)!=0 ||
         (dungeon_exit_hold && Active(m))) &&
@@ -501,6 +507,10 @@ constexpr Part DungeonAtlasPart(unsigned q) {
     if(q==16 || q==20)return DungeonBanner;
     return PartCount;
 }
+template<class M> U32 DungeonKeyModel(M& m) {
+    const U32 keys=m.Read(0x506cb0+0x18).value_or(0);
+    return TitleScreen::Pointer(keys,0x14)?m.Read(keys+0x10).value_or(0):0;
+}
 template<class M> std::optional<Part> DungeonQuadPart(M& m,U32 mesh,unsigned q,unsigned count) {
     if(!DungeonPage(m))return {};
     const auto matches=[&](U32 model) {
@@ -514,8 +524,7 @@ template<class M> std::optional<Part> DungeonQuadPart(M& m,U32 mesh,unsigned q,u
     const U32 icons=m.Read(0x506cb0+0x20).value_or(0);
     if(TitleScreen::Pointer(icons,0x228) && matches(m.Read(icons+8).value_or(0)) &&
        count==4 && m.Read(icons+0x224)==std::optional<U32>{4})return q==3?DungeonSkulltula:DungeonItems;
-    const U32 keys=m.Read(0x506cb0+0x18).value_or(0);
-    if(TitleScreen::Pointer(keys,0x14) && matches(m.Read(keys+0x10).value_or(0)))return DungeonItems;
+    if(matches(DungeonKeyModel(m)))return DungeonItems;
     const U32 cursor=m.Read(0x506cb0+0x1c).value_or(0);
     if(TitleScreen::Pointer(cursor,8) && matches(m.Read(cursor+4).value_or(0))) {
         const U32 selected=m.Read(0x506cb0+0x30).value_or(8);
@@ -866,7 +875,10 @@ template<class M> bool CopyPositions(M& m,U32 mesh,U32 dst,U32 src,U32 bytes,
                 DungeonRow(*part,(y0+y1)/2);
             const float dy=DungeonRowShift(*part,row,poses,floor_rows);
             AnimatedQuad animation{dst+q*48,{},*part};
-            if((*part==DungeonFloors && row<5) || (*part==DungeonItems && row<3)) {
+            // Atlas quads 13..15 are the fixed wells behind the separate
+            // item icons. Keep their row spacing without selection growth.
+            const bool item_well=quads.size()==50 && q>=13 && q<=15;
+            if((*part==DungeonFloors && row<5) || (*part==DungeonItems && row<3 && !item_well)) {
                 animation.floor_row=*part==DungeonFloors?row:5+row;
                 animation.floor_center=Move(*part==DungeonFloors?290.f:32.f,
                     (*part==DungeonFloors?28+46.f*row:DungeonRowCenter(*part,row))+dy,*part,poses[*part]);
@@ -1396,7 +1408,7 @@ struct Hook {
             return; // Displaced NOP; preserve flags for the native fallback.
         }
         if(site==5) {
-            if(SaveMenu::BackdropActive(m)) {background_copy=false;background_index=0;return;}
+            if(SaveMenu::BackdropActive(m) || UnavailableMap(m)) {background_copy=false;background_index=0;return;}
             const auto layout=GetLayout();
             const unsigned count=MapPage(m)?4:layout.stack_background?2:1;
             const U32 model=m.Read(UI+0x10).value_or(0);

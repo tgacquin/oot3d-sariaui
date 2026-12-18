@@ -14,6 +14,20 @@ struct Env: Dynarmic::A32::UserCallbacks {
     std::vector<std::uint8_t> bytes=std::vector<std::uint8_t>(0x1000000);
     std::vector<Plane> planes;
     Vec last_native_eye{};
+    IgnoredFloors ignored_floors;
+    // Two triangles in the same runtime collision header layout used by BgCheck.
+    void Floor(int x0,int x1,int y,int z0,int z1,U32 flags=0x2000,int rise=0) {
+        constexpr U32 header=0x910000,vertices=header+64,polys=vertices+32;
+        Write(Play+0xa98,header);Write(header+12,4|(2<<16));
+        Write(header+24,vertices);Write(header+28,polys);
+        const int points[]={x0,y,z0, x0,y,z1, x1,y+rise,z1, x1,y+rise,z0};
+        for(unsigned i=0;i<12;++i)Set<std::int16_t>(vertices+i*2,points[i]);
+        for(unsigned i=0;i<2;++i) {
+            const U32 poly=polys+i*20;
+            Write(poly,flags<<16);Write(poly+4,(1+i)|((2+i)<<16));
+            Write(poly+12,32767);
+        }
+    }
     Dynarmic::A32::Jit* cpu{};std::uint64_t ticks{};unsigned queries{};
     template<class T> T Get(U32 at) {assert(std::uint64_t(at)+sizeof(T)<=bytes.size());T v;std::memcpy(&v,bytes.data()+at,sizeof(T));return v;}
     template<class T> void Set(U32 at,T v) {assert(std::uint64_t(at)+sizeof(T)<=bytes.size());std::memcpy(bytes.data()+at,&v,sizeof(T));}
@@ -125,7 +139,7 @@ struct Env: Dynarmic::A32::UserCallbacks {
         const Vec native_eye=V(Stack);last_native_eye=native_eye;
         const auto before_r=r;const auto before_fp=cpu->ExtRegs();
         U32 flags=cpu->Cpsr(),fpscr=cpu->Fpscr();const U32 before_flags=flags,before_fpscr=fpscr;
-        assert(Begin(*this,r,cpu->ExtRegs(),flags,fpscr,Cam,10,fov,aspect,5,Stop,requested?Stack+0x40:0));
+        assert(Begin(*this,r,cpu->ExtRegs(),flags,fpscr,Cam,10,fov,aspect,5,Stop,ignored_floors,requested?Stack+0x40:0));
         const unsigned start=queries;
         do {Run();flags=cpu->Cpsr();fpscr=cpu->Fpscr();}
         while(Resume(*this,r,cpu->ExtRegs(),flags,fpscr,stale?6:5,Stop));
@@ -149,6 +163,56 @@ int main(int argc,char** argv) {
     file.read(reinterpret_cast<char*>(env.bytes.data()+0x100000),0x4c7000);
     assert(env.Read(NativeCollision)==0xe92d4070);
     Dynarmic::A32::UserConfig cfg;cfg.callbacks=&env;Dynarmic::A32::Jit cpu(cfg);env.cpu=&cpu;
+    {
+        // Darunia's room, frames 720 and 743. Only a distant floor is
+        // visible to native collision. The first eye ends outside the room.
+        const Vec at{95.76f,89.256f,-1200.54f},through{112.08f,-10.70f,-1028.07f};
+        env.Check(at,through);
+        env.Write(Env::Play+0x104,0x62);
+        env.Floor(-110,290,40,-1560,-1038);
+        env.planes={{{0,1,0},-500}};
+        for(const Vec eye:{through,Vec{-77.23f,-10.74f,-1209.12f},Vec{96,42,-1395}}) {
+            const Vec result=env.Check(at,eye);
+            const auto native=Frustum::Make(at,env.last_native_eye,10,77,16.f/9);
+            const auto fitted=Frustum::Make(at,result,10,77,16.f/9);
+            assert(native && fitted && native->Corner(0)[1]<40);
+            assert(result[1]>=40.74f && Dot(fitted->back,native->back)>.99999f);
+            for(unsigned i=0;i<4;++i)assert(fitted->Corner(i)[1]>=40.74f);
+        }
+        env.planes.clear();
+        env.Check(at,{96,110,-1395});
+        env.Check({500,89,-1200},{500,-10,-1373});
+        env.Check({96,20,-1200},{96,-79,-1373});
+        env.Check(at,through,77,16.f/9,true);
+        // Forest Temple entry, frame 1391. Reuse the same arena and counts.
+        env.Write(Env::Play+0x104,3);
+        env.Floor(-217,455,309,358,868);
+        const Vec pivot{200.0681f,359,568.66162f},low{30.697256f,259.5f,600.50916f};
+        env.planes={{{0,1,0},-500}};
+        const auto result=env.Check(pivot,low,52);
+        assert(result[1]>=309.74f && result[1]<311);
+        assert(env.ignored_floors.floors.size()==2);
+        // A near-plane corner can clip when the eye is still above the floor.
+        assert(env.Check(pivot,{31,311,600},77)[1]>311);
+        env.planes.clear();
+        env.Check(pivot,{197,400,763},52);
+        env.Check({200,260,568},{200,360,700}); // underside of a bridge
+        env.Check({470,359,569},{470,259,700}); // opening beside the floor
+        env.Write(Env::Play+0x104,4);
+        env.Floor(-217,455,309,358,868,0x6000); // ignores actors as well
+        env.Check(pivot,low,52);
+        env.Write(Env::Play+0x104,5);
+        env.Floor(-217,455,309,358,868,0); // ordinary native collision
+        env.Check(pivot,low,52);
+        env.Write(Env::Play+0x104,6);
+        env.Floor(-100,100,0,-200,200,0x2000,40);
+        env.planes={{{0,1,0},-500}};
+        const auto slope=env.Check({0,70,0},{0,-30,150},52);
+        assert(slope[1]>=20.74f && slope[1]<26);
+        env.planes.clear();
+        env.Write(Env::Play+0xa98,0);
+        env.Write(Env::Play+0x104,0);
+    }
     {
         // The captured downhill follow is approximately a 1:3 slope with
         // near-horizontal orbit elevation. Native floor probes snap the eye

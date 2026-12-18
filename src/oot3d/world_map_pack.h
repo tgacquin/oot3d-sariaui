@@ -15,6 +15,18 @@ struct Sheet {
     std::array<std::uint64_t,2> hashes{};
     std::vector<std::uint8_t> rgba;
 };
+// The CPU cloud compositor samples top-down RGBA pixels. A worker prepares
+// one immutable image per pack, independent of discovery or pause-menu state.
+struct CloudImage {
+    unsigned width{},height{};
+    std::vector<std::array<std::uint8_t,4>> pixels;
+};
+struct CloudAtlas {
+    std::array<std::uint64_t,2> hashes{};
+    std::vector<std::uint32_t> native;
+    Common::AtomicSharedPtr<const CloudImage> replacement;
+};
+inline Common::AtomicSharedPtr<const CloudAtlas> clouds;
 struct Sheets {std::array<Sheet,2> sheet;};
 inline Common::AtomicSharedPtr<const Sheets> sheets;
 inline std::atomic<bool> active{},custom_paper{};

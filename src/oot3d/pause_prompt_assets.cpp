@@ -16,7 +16,6 @@
 #include "oot3d/dungeon_location_assets.h"
 #include "oot3d/quest_choice_assets.h"
 #include "oot3d/loading_icon_assets.h"
-#include "oot3d/room_player_icon.h"
 #include "video_core/texture/etc1.h"
 #include "video_core/custom_textures/custom_tex_manager.h"
 #include "video_core/rasterizer_cache/surface_params.h"
@@ -32,12 +31,12 @@ void Load(Core::System& system) {
     UILanguage::active=static_cast<unsigned>(Service::CFG::GetModule(system)->GetSystemLanguage());
     GraphicsMemory::live_diagnostics.Reset();
     HDFont::Reset();
+    message_icon_hash=0;
     HDFont::custom_number_atlases=0;
     HDFont::rupee_atlas.store(std::shared_ptr<const HDFont::RupeeAtlas>{});
     for(auto& atlas:HDFont::boss_timer_atlases)
         atlas.store(std::shared_ptr<const HDFont::RupeeAtlas>{});
     DungeonLocation::assets.store(std::shared_ptr<const DungeonLocation::Assets>{});
-    RoomPlayerIcon::pixels.store(std::shared_ptr<const RoomPlayerIcon::Pixels>{});
     BossTitle::pixels.store(std::shared_ptr<const BossTitle::Pixels>{});
     ShopHint::pixels.store(std::shared_ptr<const ShopHint::Pixels>{});
     FileParticles::pixels.store(std::shared_ptr<const FileParticles::Pixels>{});
@@ -55,9 +54,6 @@ void Load(Core::System& system) {
     std::shared_ptr<FileSys::RomFSReader> romfs;
     if(loader.ReadRomFS(romfs)!=Loader::ResultStatus::Success || !romfs)return;
     constexpr std::array<std::u16string_view,2> icon_path{u"message",u"parts.ctxb"};
-    const std::array<std::u16string_view,3> map_icon_path{u"menu",menu_dir,u"menu_map_parts00.ctxb"};
-    RoomPlayerIcon::pixels.store(RoomPlayerIcon::Extract(ReadRomFSFile(*romfs,map_icon_path),
-        [](u64 value,unsigned x,unsigned y){return Pica::Texture::SampleETC1Subtile(value,x,y);}));
     constexpr std::array<std::u16string_view,2> loading_path{u"misc",u"throbber.ctxb"};
     constexpr std::array<std::u16string_view,2> particle_path{u"actor",u"zelda_keep.zar"};
     auto titles=std::make_shared<BossTitle::Pixels>();
@@ -68,13 +64,28 @@ void Load(Core::System& system) {
     }
     if(titles_loaded)BossTitle::pixels.store(std::shared_ptr<const BossTitle::Pixels>(titles));
     else LOG_WARNING(Frontend,"OoT3D boss intro titles unavailable");
+    std::vector<VideoCore::CustomTexManager::MenuTexture> menu_textures;
+    std::vector<u8> decoded_menu_texture;
+    const auto texture_hashes=[&](unsigned width,unsigned height,VideoCore::PixelFormat format,std::span<u8> bytes) {
+        VideoCore::SurfaceParams params{};
+        params.width=params.stride=width;
+        params.height=height;
+        params.pixel_format=format;
+        params.is_tiled=true;
+        return VideoCore::CustomTexManager::AtlasHashes(params,bytes,decoded_menu_texture);
+    };
     auto locations=std::make_shared<DungeonLocation::Assets>();
     const std::array<std::u16string_view,3> paper_path{u"menu",UILanguage::Menu(UILanguage::active.load()),u"hud_menu_title00.ctxb"};
     if(DungeonLocation::LoadPaper(*locations,ReadRomFSFile(*romfs,paper_path))) {
         for(unsigned i=0;i<DungeonLocation::Archives.size();++i) {
             const std::array<std::u16string_view,2> path{u"scene",DungeonLocation::Archives[i]};
-            if(!DungeonLocation::LoadTitle(*locations,i,ReadRomFSFile(*romfs,path),UILanguage::active.load()))
+            if(!DungeonLocation::LoadTitle(*locations,i,ReadRomFSFile(*romfs,path),UILanguage::active.load())) {
                 LOG_WARNING(Frontend,"OoT3D dungeon-entry title unavailable: {}",i);
+                continue;
+            }
+            auto* title=locations->titles.data()+i*DungeonLocation::TitleWords;
+            menu_textures.push_back({texture_hashes(DungeonLocation::Width,DungeonLocation::Height,
+                VideoCore::PixelFormat::IA8,{reinterpret_cast<u8*>(title),DungeonLocation::TitleWords*sizeof(*title)})});
         }
         DungeonLocation::assets.store(std::shared_ptr<const DungeonLocation::Assets>(locations));
     }
@@ -90,7 +101,9 @@ void Load(Core::System& system) {
     const auto region=program==Region::Europe?u"eu":u"us";
     const std::array<std::u16string_view,3> font_path{u"message",region,u"ltn16.qbf"};
     const std::array<std::u16string_view,3> cursor_path{u"menu",menu_dir,u"menu_cursor00.ctxb"};
-    const std::array<std::u16string_view,3> background_path{u"menu",menu_dir,u"common_bg01.ctxb"};
+    // The file-select controller loads the misc variant. The menu copy has different padding
+    // and therefore a different texture-pack hash despite its identical visible panel.
+    constexpr std::array<std::u16string_view,2> background_path{u"misc",u"common_bg01.ctxb"};
     constexpr std::array<std::u16string_view,5> challenge_languages{u"english",u"french",u"spanish",u"german",u"italian"};
     const std::array<std::u16string_view,4> quest_path{u"misc",region,challenge_languages[UILanguage::Index(UILanguage::active)],u"ura.ctxb"};
     if(const auto quest=QuestChoice::MakePixels(ReadRomFSFile(*romfs,quest_path)))
@@ -164,12 +177,14 @@ void Load(Core::System& system) {
         TitlePrompt::assets.store(std::shared_ptr<const TitlePrompt::Assets>(
             std::make_shared<TitlePrompt::Assets>(*title)));
     }
-    const auto image=MakeAssets(ReadRomFSFile(*romfs,icon_path),font,
+    const auto icon_bytes=ReadRomFSFile(*romfs,icon_path);
+    const auto image=MakeAssets(icon_bytes,font,
                                 ReadRomFSFile(*romfs,cursor_path),UILanguage::active.load());
     if(!image) {
         LOG_WARNING(Frontend,"OoT3D pause prompts: unsupported or missing button atlas/font");
         return;
     }
+    message_icon_hash=Common::CityHash64(reinterpret_cast<const char*>(icon_bytes.data()+72),icon_bytes.size()-72);
     std::vector<HDFont::TextGlyph> glyphs;
     for (unsigned row = 0; row < Text.size(); ++row)
         for (unsigned i = 0; i < image->lengths[row]; ++i)

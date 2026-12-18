@@ -8,6 +8,7 @@
 #include "oot3d/randomizer/wire_validation.h"
 #include "oot3d/randomizer/generation_progress.h"
 #include <QElapsedTimer>
+#include <algorithm>
 #include <exception>
 #include <future>
 #include <mutex>
@@ -177,6 +178,15 @@ void Initialize(QSettings& settings, const std::string& path) {
     draft = Sanitize(value); dirty = false; FileStatus::enabled=draft.enabled;
     FileStatus::Publish();
 }
+std::uint32_t RandomTunicColor(std::uint32_t previous) {
+    // Keep the fabric bright enough to show its shading and avoid near-grays.
+    for (;;) {
+        const auto color=QRandomGenerator::global()->generate() & 0xffffffu;
+        const auto [low,high]=std::minmax({color>>16,(color>>8)&255u,color&255u});
+        if (color!=previous && high>=160 && high-low>=80) return color;
+    }
+}
+
 void SaveConfig(QSettings& settings) {
     const auto config = GetConfig();
     settings.beginGroup("Randomizer");

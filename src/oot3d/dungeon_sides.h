@@ -4,6 +4,7 @@
 #include "oot3d/dungeon_parchment.h"
 #include "oot3d/dungeon_floor_line.h"
 #include "oot3d/map_top_fade.h"
+#include "oot3d/hud_routing.h"
 
 namespace OOT3D::DungeonSides {
 using TitleScreen::U32;
@@ -178,6 +179,10 @@ struct Hook {
                 alpha=1;for(unsigned v=0;v<4;++v)alpha=std::min(alpha,std::clamp(color[v*4+3],0.f,1.f));
             }
         }
+        // The key counter shares its number sheet with unrelated menu draws.
+        // This layer uploads only the active quads from the native key model.
+        if(model==PauseMenu::DungeonKeyModel(m))
+            HUD::PublishNumberMesh(HUD::IdentifyGeometry(front,front.count),HUD::NumberKind::DungeonKeys);
         backgrounds=panels;sources[used]=model;geometry[used]=front;
         const unsigned slot=used++;
         if(parchment.ready && parchment.native_model==model) {

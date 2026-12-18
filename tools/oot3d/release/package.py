@@ -9,6 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 from preflight import ROOT, private_path
 from collect import digest
 from release_version import release_version as configured_version
@@ -79,6 +80,21 @@ def verify_macos(app):
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
 
 
+def verify_resources(output):
+    """Compare the actual player app with every entry in its release QRC."""
+    manifest = ROOT / 'src/oot3d/release_defaults.qrc'
+    expected = {}
+    for group in ET.parse(manifest).getroot().findall('qresource'):
+        for entry in group.findall('file'):
+            path = ':' + group.attrib['prefix'] + '/' + entry.get('alias', entry.text)
+            expected[path] = digest(manifest.parent / entry.text)
+    actual = dict(line.rsplit(' ', 1) for line in output.splitlines() if line.startswith(':/'))
+    changed = sorted(key for key in expected.keys() | actual.keys()
+                     if expected.get(key) != actual.get(key))
+    if changed or ':/oot3d/defaults/presentation.ini' not in expected:
+        raise ValueError('Packaged resources differ from release source: ' + ', '.join(changed))
+
+
 def smoke(platform, stage, work, expected_version=None):
     env = os.environ.copy()
     for key in ('QT_PLUGIN_PATH', 'QT_QPA_PLATFORM_PLUGIN_PATH', 'QTDIR',
@@ -125,6 +141,9 @@ def smoke(platform, stage, work, expected_version=None):
     expected_version = configured_version(expected_version)
     if version_result.stdout.strip() != f'SariaUI {expected_version} [player]':
         raise ValueError('Application version does not match the package version')
+    resources = subprocess.run([str(program), '--release-resource-hashes'], cwd=work, env=env,
+                               check=True, timeout=60, capture_output=True, text=True)
+    verify_resources(resources.stdout)
     catalog = work / 'catalog.json'
     subprocess.run([str(seed), '--catalog', str(catalog)], cwd=work, env=env, check=True, timeout=120)
     if not json.loads(catalog.read_text()):
@@ -133,6 +152,10 @@ def smoke(platform, stage, work, expected_version=None):
 
 def notices(root, build, bundle):
     shutil.copy2(ROOT / 'license.txt', root / 'LICENSE.txt')
+    for notice in (ROOT / 'src/oot3d/hd_text').glob('*-OFL.txt'):
+        destination = root / 'licenses/hd_text'
+        destination.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(notice, destination / notice.name)
     for source, prefix in ((ROOT / 'externals', 'source'),
                            (build / 'externals', 'build'), (bundle / 'licenses', 'toolchain')):
         if not source.is_dir():

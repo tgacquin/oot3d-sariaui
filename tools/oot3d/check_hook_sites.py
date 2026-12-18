@@ -31,6 +31,7 @@ def dispatchers(root, mode):
         'ENABLE_OOT3D_PRESENTATION': True,
         'ENABLE_MM3D_PRESENTATION': False,
         'OOT3D_DEV_AREA_LOAD_TRACE': mode == 'dev',
+        'OOT3D_DEV_MOVEMENT': mode == 'dev',
         'ENABLE_OOT3D_PLAYER_MODE': mode == 'player',
     }
     enabled = [True]
@@ -61,9 +62,11 @@ def dispatchers(root, mode):
             continue  # Read method on the local CodeMemory adapter.
         if call:
             yield call[1], None
-        elif expr.strip() == '0xef000000|OOT3D::Prices::TextSVC':
-            site = required(r'vaddr\s*==\s*OOT3D::Prices::(\w+)\.pc', code)[1]
-            yield 'Prices', site
+        elif expr.strip() in ('0xef000000|OOT3D::Prices::TextSVC',
+                              '0xef000000|OOT3D::WorldMapNavigation::SVC'):
+            owner = expr.split('::')[1]
+            site = required(r'vaddr\s*==\s*OOT3D::' + owner + r'::(\w+)\.pc', code)[1]
+            yield owner, site
         else:
             raise ValueError(f'unrecognized instruction dispatcher: {expr}')
 

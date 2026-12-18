@@ -6,6 +6,7 @@
 namespace OOT3D::WorldMap {
 constexpr unsigned MapWidth=320,MapHeight=240,PaperWidth=208,PaperHeight=176;
 struct PaperImage { std::vector<std::array<float,4>> colors; };
+inline Common::AtomicSharedPtr<const std::vector<std::uint32_t>> dungeon_atlas_pixels;
 inline Common::AtomicSharedPtr<const PaperImage> paper_image;
 inline Common::AtomicSharedPtr<const MapFrame::SourcePixels> source_image;
 inline auto GetSource() {return source_image.load();}

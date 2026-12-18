@@ -2,6 +2,7 @@
 // Run the real ARM pacing loop and animation/repeat instructions in Dynarmic.
 // Only the VBlank wait is stubbed; this is not a GPU/performance benchmark.
 #include "oot3d/pause_framerate.h"
+#include "oot3d/music.h"
 #include "oot3d/pause_description.h"
 #include "oot3d/pause_header.h"
 #include "oot3d/menu_cursor_draw.h"
@@ -47,7 +48,8 @@ struct Env : Dynarmic::A32::UserCallbacks {
         if(a==0x37547c)return 0xef000002; // Observe the native menu sound call.
         if(capture_cards && a==0x2f9430)return 0xef000003;
         if(a==0x3101dc)return 0xef000001; // Hardware VBlank boundary.
-        return patched?MasterQuest::Instruction(a,FileSelectTiming::Instruction(a,Instruction(a,Get<U32>(a)))):Get<U32>(a);
+        if(!patched)return Get<U32>(a);
+        return Music::Instruction(a,MasterQuest::Instruction(a,FileSelectTiming::Instruction(a,Instruction(a,Get<U32>(a)))));
     }
     std::uint8_t MemoryRead8(U32 a) override {return Get<std::uint8_t>(a);}
     std::uint16_t MemoryRead16(U32 a) override {return Get<std::uint16_t>(a);}
@@ -63,6 +65,11 @@ struct Env : Dynarmic::A32::UserCallbacks {
     std::uint64_t GetTicksRemaining() override {return remaining;}
     void CallSVC(U32 svc) override {
         if(!svc) {cpu->HaltExecution();return;}
+        if(svc>=Music::OpenSVC && svc<=Music::DirectOpenSVC) {
+            auto& r=cpu->Regs();
+            r[0]=Music::WindowCue(svc,r[14]);
+            return;
+        }
         if(svc==6) {
             auto& r=cpu->Regs();const U32 pc=r[15]-4;
             if(pc==0x2f8ce0)pulses[r[0]].alpha=std::bit_cast<float>(cpu->ExtRegs()[0]);
@@ -136,7 +143,7 @@ int main(int argc,char** argv) {
         e.Write(PauseMenu::UI+0xc,play);
         regs[0]=play;
         Interpolation::guest_frames=100;
-        Interpolation::BeginPauseHold(100);
+        Interpolation::RequestPauseInput(100);
         regs[15]=0x452428;
         hook.Handle(e,regs,fp,flags,40);
         assert(regs[15]==0x452428);
@@ -181,10 +188,10 @@ int main(int argc,char** argv) {
         const auto next=std::make_shared<const unsigned>(2);
         Interpolation::guest_frames=200;
         Interpolation::PresentPauseScene(200,false,{false,world,false,199,false,true});
-        Interpolation::BeginPauseHold(200);
-        Interpolation::PresentPauseScene(201,false,{false,next,false,200,false,true});
+        Interpolation::RequestPauseInput(200);
         e.Write(SaveMenu::Owner+0x28,2);
         regs[5]=Renderer;hook.Handle(e,regs,fp,flags,0);
+        assert(Interpolation::PresentPauseScene(201,false,{false,next,false,200,false,true}));
         e.Write(SaveMenu::Owner+0x28,0);
         Interpolation::PresentationClock clock;
         unsigned vblanks=0;
@@ -227,6 +234,42 @@ int main(int argc,char** argv) {
     Dynarmic::A32::UserConfig config;config.callbacks=&e;
     Dynarmic::A32::Jit cpu{config};e.cpu=&cpu;cpu.SetCpsr(0x10);
     auto& r=cpu.Regs();auto& f=cpu.ExtRegs();
+    // Execute the page calls through the shared window helper, including
+    // the actual LR at both cue loads. Save also uses this helper on open.
+    assert(Music::CodeMatches(e));
+    for(bool ready:{false,true}) {
+        AudioSettings::short_menu_cues_ready=ready;
+        for(U32 call:{0x42edc0,0x42eec8,0x42efac,0x42f090,0x42f260,
+                      0x4249a0,0x438938,0x433d60,0x2ec934,0x42d25c,0x42d49c,0x42d508,0x442f38}) {
+            const bool open=call>=0x42edc0 && call<=0x42f260;
+            const bool shorten=ready && call!=0x42edc0 && call!=0x42f260;
+            const U32 expected=open?(shorten?AudioSettings::ShortOpen:0x01000485):
+                                    (shorten?AudioSettings::ShortClose:0x01000486);
+            r[13]=0xd00000;e.menu_sounds.clear();
+            e.Run(call-8,0x2ddfd0);
+            assert(e.menu_sounds==std::vector<U32>{expected} && r[13]==0xd00000);
+        }
+        // The ocarina's sound flag gates a direct WIN_OPEN load when it settles.
+        const U32 opening=Music::WindowCue(Music::OpenSVC,0x42efb0);
+        assert(Music::CodeMatches(e,0x32c590));
+        for(U32 sound:{0u,1u}) {
+            r[4]=sound;r[13]=0xd00000;e.menu_sounds.clear();
+            e.Run(0x32c580,0x32c5a8);
+            if(sound)assert(e.menu_sounds==std::vector<U32>{opening});
+            else assert(e.menu_sounds.empty());
+            assert(r[13]==0xd00000);
+        }
+        // All six page-to-page transitions bypass the shared helper.
+        // Run each setup through its PlaySound call and compare with opening Items.
+        for(U32 load:{0x4248f8,0x424a5c,0x433cb8,0x433dd0,0x42d420,0x42d618}) {
+            assert(Music::CodeMatches(e,load));
+            r[13]=0xd00000;e.menu_sounds.clear();
+            e.Run(load-8,load+24);
+            assert(e.menu_sounds==std::vector<U32>{opening} && r[13]==0xd00000);
+        }
+    }
+    AudioSettings::short_menu_cues_ready=false;
+    e.menu_sounds.clear();
     // Run the Map controller's actual four-step HUD exit. All offsets must
     // reach their native values before it starts Map in the first update.
     {
@@ -293,6 +336,32 @@ int main(int argc,char** argv) {
         assert(e.Read(root+0xb8)==0xffffffff && e.Read(root+0xbc)==0xffffffff);
     }
     std::cout<<"Native landing pulse: original 0.2s duration, both swapped copies, 60 Hz intermediate size/fade, duplicate-update protection and cleanup passed\n";
+    // Buffer B before landing. Exercise the native flight threshold and
+    // cleanup for both icons before dispatching a single Back touch.
+    {
+        constexpr U32 root=0x5066f8;
+        auto& menu=PauseMenu::menu_input;
+        menu={};e.hook={};e.patched=true;e.Pause(true);
+        e.Write(0x54ac4c,0x01000000);e.Write(root+0x34,9);e.Write(root+0x5c,0);
+        e.Write(root+0xb8,5);e.Write(root+0xbc,11);
+        e.now=2000000;e.Begin();
+        U32 buttons=PauseMenu::MenuInput::B;
+        assert(!menu.Filter(e,buttons,true) && !buttons);
+        for(unsigned i=0;i<8;i++) {
+            r[4]=root;e.Run(0x4344a0,0x4344b4);
+            assert(r[0]==(i==7?10u:i));
+        }
+        e.Write(root+0x34,10);
+        assert(!menu.Filter(e,buttons,true));
+        r[4]=root;r[6]=0;e.Run(0x4346d4,0x4346d8);
+        e.Write(root+0x34,11);e.now+=16667;e.Begin();
+        r[4]=root;r[13]=0xbf0000;e.Run(0x434878,0x434b40);
+        assert(e.Read(root+0x34)==2);
+        assert(e.Read(root+0xb8)==0xffffffff && e.Read(root+0xbc)==0xffffffff);
+        assert(menu.Filter(e,buttons,true) && menu.touch_x==30);
+        menu={};e.Write(0x54ac4c,0);
+        std::cout<<"Early equip Back runs native landing cleanup before requesting close\n";
+    }
     if(argc==3 && std::string_view(argv[2])=="--equip-only")return 0;
     e.hook={};e.patched=true;e.capture_equip=false;e.now=0;
     // Execute the real accepted-Overwrite branch after native prompt cleanup.

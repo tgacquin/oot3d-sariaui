@@ -37,7 +37,12 @@ inline bool IsGameFile(const QFileInfo& file) {
             suffix == QStringLiteral("cxi") || suffix == QStringLiteral("zcci"));
 }
 
-inline QString Resolve(const QString& root, const QStringList& args) {
+struct Selection {
+    QString path;
+    QString error;
+};
+
+inline Selection Select(const QString& root, const QStringList& args) {
     // Preserve explicit developer launches, including paths containing spaces.
     // Skip option values so movie/dump paths are never mistaken for the game.
     const QStringList value_options{QStringLiteral("--dump-video"), QStringLiteral("-d"),
@@ -51,22 +56,39 @@ inline QString Resolve(const QString& root, const QStringList& args) {
             if (i + 1 < args.size() && !args[i + 1].startsWith(QLatin1Char('-'))) ++i;
         } else if (i == args.size() - 1 && !args[i].startsWith(QLatin1Char('-'))) {
             const QFileInfo file(args[i]);
-            return IsGameFile(file) ? file.absoluteFilePath() : QString{};
+            if (IsGameFile(file)) return {file.absoluteFilePath(), {}};
+            return {{}, QStringLiteral("SariaUI couldn’t open the selected game file.\n\n%1\n\n"
+                                       "Check that the file exists, is readable and has a supported "
+                                       "extension (.cci, .3ds, .cxi or .zcci).")
+                            .arg(QDir::toNativeSeparators(file.absoluteFilePath()))};
         }
     }
 
-    QString game;
+    const auto folder = QDir::toNativeSeparators(QDir(root).absolutePath());
+    QStringList matches;
     for (const auto& file : QDir(root).entryInfoList(QDir::Files, QDir::Name)) {
-        if (!IsGameFile(file)) continue;
-        if (!game.isEmpty()) return {}; // Do not guess between multiple dumps.
-        game = file.absoluteFilePath();
+        if (IsGameFile(file)) matches.append(file.fileName());
     }
+    if (matches.isEmpty()) {
+        return {{}, QStringLiteral("No game file found.\n\nPlace your Ocarina of Time 3D "
+                                   "(.cci or .3ds) file in this folder, then reopen SariaUI.\n\n%1")
+                        .arg(folder)};
+    }
+    if (matches.size() > 1) {
+        return {{}, QStringLiteral("Multiple game files found.\n\nKeep only the game you want "
+                                   "to play in this folder, then reopen SariaUI.\n\n%1\n\n%2")
+                        .arg(folder, matches.join(QLatin1Char('\n')))};
+    }
+    return {QDir(root).absoluteFilePath(matches.front()), {}};
+}
+
+inline const Selection& SelectedGame() {
+    static const Selection game = Select(Root(), QCoreApplication::arguments());
     return game;
 }
 
 inline const QString& Rom() {
-    static const QString game = Resolve(Root(), QCoreApplication::arguments());
-    return game;
+    return SelectedGame().path;
 }
 
 } // namespace OoT3D::GameFolder

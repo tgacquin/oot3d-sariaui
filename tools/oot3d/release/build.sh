@@ -42,8 +42,11 @@ if command -v ccache >/dev/null 2>&1; then
 else
   echo 'ccache unavailable; compiling without a compiler cache.'
 fi
-checks=(oot3d_atomic_shared_ptr_check oot3d_interpolation_rate_check oot3d_file_copy_check oot3d_uds_rejoin_check
-        oot3d_release_defaults_check oot3d_player_controls_check)
+checks=(oot3d_game_folder_check oot3d_controller_lifetime_check
+        oot3d_atomic_shared_ptr_check oot3d_interpolation_rate_check oot3d_file_copy_check oot3d_uds_rejoin_check
+        oot3d_release_defaults_check oot3d_player_controls_check oot3d_world_map_navigation_check
+        oot3d_user_hud_check oot3d_hud_layout_check oot3d_hud_extras_check oot3d_magic_meter_check
+        oot3d_hd_numbers_config_check oot3d_ammo_backdrop_check)
 cmake -S . -B "$build_dir" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DENABLE_OOT3D_PRESENTATION=ON \
   -DENABLE_OOT3D_PLAYER_MODE=ON \

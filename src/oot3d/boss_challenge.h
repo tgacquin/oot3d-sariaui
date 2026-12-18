@@ -8,6 +8,7 @@
 #include "oot3d/shop_hint_assets.h"
 #include "oot3d/boss_title_assets.h"
 #include "oot3d/boss_border.h"
+#include "oot3d/boss_border_texture.h"
 #include "oot3d/boss_rounding.h"
 #include "oot3d/hud_fade.h"
 #include "oot3d/hud_layout.h"
@@ -172,6 +173,7 @@ struct Hook {
     BossBorder::Hook border;
     BossRounding::Hook rounding;
     BossBorder::Rect preview_bounds;
+    U32 portrait_texture=0;
     FileSelect::Layout backdrop_layout;
     FileParticles::Animation particle_animation;
     std::shared_ptr<const PausePrompts::Assets> prompt_assets;
@@ -316,8 +318,15 @@ struct Hook {
         }
     }
     template<class M> void ObservePreview(M& m,U32 model) {
-        if(!presenting || stage!=Stage::Native || pane!=1)return;
+        if (presenting && stage==Stage::Border && border.Drawing()) {
+            BossBorder::BindPortrait(border.texture,portrait_texture);
+            return;
+        }
+        if(!presenting || stage!=Stage::Native || (pane!=1 && pane!=2))return;
         const U32 mesh=m.Read(model+4).value_or(0),desc=m.Read(mesh).value_or(0);
+        if (m.Read(mesh+0x15c)==(1024u|(256u<<16)) && m.Read(mesh+0x164)==12u)
+            portrait_texture=m.Read(mesh+0x158).value_or(0);
+        if (pane!=1) return;
         const unsigned count=m.Read(desc+0xc).value_or(0),current=m.Read(mesh+0x124).value_or(2);
         const U32 vertices=current<2?m.Read(mesh+0x1a0+4*current).value_or(0):0;
         if(count<4 || count>256 || !TitleScreen::Pointer(vertices,count*12))return;
@@ -389,7 +398,7 @@ struct Hook {
         }
         if(TimerDraw()) {
             if (m.Read(native+0x68)==model && m.Read(native+0x64)!=model) {
-                const auto layout=HUD::GetEffectiveLayout();
+                const auto layout=HUD::GetEffectiveLayout(HDFont::NumberAtlas::BossTimer);
                 if (layout.hd_numbers && layout.hd_timer_numbers) {
                     m.Write(alpha,0);
                     return;
@@ -492,6 +501,8 @@ struct Hook {
             if(!presenting) {prompt_visible=false;prompt_alpha=0;}
             hint_bob=hint_animation.Advance(now_us,PausePrompts::GetLayout(),presenting);
             timer_opacity=GameplayTimerOpacity(m,battle,hud_opacity);
+            portrait_texture=0;
+            if (!presenting) BossBorder::texture_pair.store(0);
             preview_bounds={};frame_layout=GetLayout();backdrop_layout=FileSelect::GetLayout();pane=256;routed={};submitted=0;
             on_top=false;
             if(!active) {selector_models.clear();selector_panes={};r[14]=Sites[0].pc+4;r[15]=0x42a254;return;}

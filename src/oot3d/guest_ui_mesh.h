@@ -21,14 +21,15 @@ template<class M> bool BindMaterial(M& m,U32 model,U32 source) {
 }
 // Independent guest mesh, sampler and linear texture allocation. Shared by
 // generated shadows and locally extracted frames; never modifies a native atlas.
-template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned TextureFormat=0,bool BorrowTexture=false,bool ActiveRange=false> struct Hook {
-    static_assert(TextureFormat==0 || TextureFormat==4 || TextureFormat==12 || TextureFormat==13); // RGBA8 / RGBA4 / ETC1 / ETC1A4.
+template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned TextureFormat=0,bool BorrowTexture=false,bool ActiveRange=false,unsigned TextureCount=1> struct Hook {
+    static_assert(TextureFormat==0 || TextureFormat==4 || TextureFormat==5 || TextureFormat==12 || TextureFormat==13); // RGBA8 / RGBA4 / IA8 / ETC1 / ETC1A4.
     static constexpr U32 Quads=std::tuple_size_v<decltype(Geometry::positions)>/12;
     static constexpr U32 Descriptor=0x1c0,Positions=0x2e0,UVs=Positions+Quads*48,
         Colors=UVs+Quads*32,Indices=Colors+Quads*64, Cookie=(Indices+Quads*12+15)&~15u,
         AllocationSize=(Cookie+16+63)&~31u,
-        TextureBytes=TextureFormat==13?TextureWidth*TextureHeight:TextureFormat==12?TextureWidth*TextureHeight/2:
-            TextureWidth*TextureHeight*(TextureFormat==4?2:4);
+        ImageBytes=TextureFormat==13?TextureWidth*TextureHeight:TextureFormat==12?TextureWidth*TextureHeight/2:
+            TextureWidth*TextureHeight*((TextureFormat==4 || TextureFormat==5)?2:4),
+        TextureBytes=TextureCount*ImageBytes;
     static constexpr U32 Magic=0x4f554931;
     std::vector<U32> pixels;
     enum class Stage {Idle,Allocate,TextureAllocate,Mesh,Model,Positions,UVs,Colors,Draw};
@@ -41,7 +42,8 @@ template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned Te
     U32 DrawQuads() const {return ActiveRange?geometry.count:Quads;}
     bool Drawing() const {return stage==Stage::Draw;}
     bool Pending() const {return stage!=Stage::Idle;}
-    U32 TextureAddress() const {return texture;}
+    U32 image_index=0;
+    U32 TextureAddress() const {return texture+image_index*ImageBytes;}
     template<class M> bool Owned(M& m) const {
         return TitleScreen::Pointer(block,AllocationSize) && TitleScreen::Pointer(model,0x1e4) &&
             m.Read(block+Cookie)==std::optional<U32>{Magic} &&
@@ -51,7 +53,7 @@ template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned Te
             TitleScreen::Pointer(renderer,0x35c) && m.Read(model+8)==std::optional<U32>{renderer} &&
             (BorrowTexture || (!BorrowTexture && texture>=0x14000000 && texture<=0x1c000000-TextureBytes && !(texture&127) &&
             m.Read(block+Cookie+12)==std::optional<U32>{texture} &&
-            m.Read(block+0x158)==std::optional<U32>{texture} &&
+            m.Read(block+0x158)==std::optional<U32>{TextureAddress()} &&
             m.Read(block+0x164)==std::optional<U32>{TextureFormat}));
     }
     template<class M> bool RefreshModel(M& m) {
@@ -172,8 +174,8 @@ template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned Te
         }
         finish();
     }
-    template<class M,class R> void Begin(M& m,R& r,U32 return_pc,Geometry g,std::span<const U32> image,U32 source_model) {
-        if(!g.count || g.count>Quads || (!BorrowTexture && image.size()*4!=TextureBytes))return;
+    template<class M,class R> void Begin(M& m,R& r,U32 return_pc,Geometry g,std::span<const U32> image,U32 source_model,U32 selected_image=0) {
+        if(selected_image>=TextureCount || !g.count || g.count>Quads || (!BorrowTexture && image.size()*4!=TextureBytes))return;
         source=source_model;
         if(!TitleScreen::Pointer(source,0x1e4) || m.Read(source)!=std::optional<U32>{0x4ebd60})return;
         // Menus can briefly expose a model before its descriptor/material is
@@ -188,6 +190,7 @@ template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned Te
         r[3]=0;r[14]=entry;
         if(creation_failed) {
             creation_failed=false;
+            image_index=selected_image;
             pixels.assign(image.begin(),image.end());
             stage=failed_stage;
             if(stage!=Stage::Allocate && !SetGeometry(m)){creation_failed=true;stage=Stage::Idle;r=saved;return;}
@@ -200,6 +203,7 @@ template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned Te
             return;
         }
         if(!Owned(m)) {
+            image_index=selected_image;
             pixels.assign(image.begin(),image.end());
             // The ordinary C++ heap is only 512 KiB. Retained file-select and
             // pause vertex arrays can exhaust it, starving native text/layout
@@ -211,6 +215,12 @@ template<class Geometry,unsigned TextureWidth,unsigned TextureHeight,unsigned Te
             // The allocation belongs to us, not to whichever menu supplied its
             // template last frame. Rebind in place, including same-address native
             // model reuse, instead of leaking allocations on every naming visit.
+            if constexpr(TextureCount>1) {
+                if(image_index!=selected_image) {
+                    image_index=selected_image;
+                    m.Write(block+0x158,TextureAddress());
+                }
+            }
             if(!RefreshModel(m) || !SetGeometry(m)){r=saved;return;}
             stage=Stage::Positions;r[0]=block;r[1]=DrawQuads()*48;
             r[2]=block+Positions;r[15]=0x36759c;

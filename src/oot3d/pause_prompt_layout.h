@@ -90,6 +90,8 @@ struct Assets {
     std::array<unsigned,Text.size()> lengths{};
     unsigned native_spacing=2;
 };
+// Native message/parts.ctxb also supplies the inline controller icons in dialogue.
+inline std::atomic<std::uint64_t> message_icon_hash{};
 inline Common::AtomicSharedPtr<const Assets> assets;
 inline auto GetAssets() {return assets.load();}
 void Load(Core::System& system);

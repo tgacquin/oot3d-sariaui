@@ -30,7 +30,8 @@ struct Env : Dynarmic::A32::UserCallbacks {
     std::optional<U32> Read(U32 a) {return Get<U32>(a);}
     void Write(U32 a,U32 v) {Put(a,v);}
     std::optional<U32> MemoryReadCode(U32 a) override {
-        if(a==Stop)return 0xef000000;
+        // Stop after the real native A draw, or at its skipped branch.
+        if(a==Stop || a==0x42bc34 || a==0x42bcf4)return 0xef000000;
         if(a==0x31485c)return 0xef000001;
         // Execute the frame visibility sample and native queued model draws.
         // No source meshes are installed, so routing cannot add extra models.
@@ -114,6 +115,22 @@ struct Env : Dynarmic::A32::UserCallbacks {
         assert(ticks && r[13]==SP && r[15]==Stop+4 && !routing.drawing_top_model);
         for(unsigned i=4;i<=11;++i)assert(r[i]==0xcafe0000+i);
     }
+    void CheckPrompt(bool visible,std::int64_t elapsed=HUDFade::FadeUs) {
+        auto& r=cpu->Regs();
+        r[5]=Play;r[6]=HUDFade::Message;r[7]=HUDFade::Action;
+        r[13]=SP;r[15]=HUD::Sites[11].pc;
+        cpu->SetCpsr(0x10);cpu->ClearHalt();ticks=10000;
+        alphas.clear();HUDFade::Begin(routing.fade);cpu->Run();
+        assert(ticks && r[13]==SP && r[15]==(visible?0x42bc34:0x42bcf4)+4);
+        assert(alphas.size()==unsigned(visible) && routing.fade.action_opacity==float(visible));
+        now_us+=elapsed;
+        HUDFade::Update(*this,routing.fade,paused,now_us);
+        assert(routing.fade.opacity==float(visible));
+        for(unsigned site:{12u,13u}) {
+            HUD::Handle(*this,r,site,layout,routing,paused,now_us);
+            assert(r[0]==(visible?0:(Get<U32>(HUDFade::Message+0xf38)&255)));
+        }
+    }
     void Draw(unsigned pass=5) {
         // Real top ordering: pass 3 resets capture, native A material draws,
         // then pass 5 samples its opacity before drawing the relocated HUD.
@@ -152,6 +169,94 @@ int main(int argc,char** argv) {
     f.read(reinterpret_cast<char*>(e.bytes.data()+0x100000),size);assert(f);
     assert(HUD::CodeMatches(e) && HUDFade::CodeMatches(e));
     Dynarmic::A32::UserConfig cfg;cfg.callbacks=&e;Dynarmic::A32::Jit cpu(cfg);e.cpu=&cpu;
+    // Execute the message and menu branches through the A material draw.
+    // Native hazard table and Gossip Stone strike message, US Rev 1.
+    e.Setup();
+    constexpr U32 msg=HUDFade::Message,player=0x920000;
+    e.Write(msg,0x4ed0a0);e.Write(msg+8,Env::Play);e.Write(msg+0xc,1);
+    e.Write(Env::Play+0x20ac,player);
+    e.Write(0x5066f8+0x34,0);e.Write(0x50446c+0x18,0);
+    assert(e.Get<U32>(0x4ebd60+0xc)==0x3f9680);
+    for(U32 id:{U32(e.Get<std::uint16_t>(0x53c9ee)),U32(e.Get<std::uint16_t>(0x53c9f2)),e.Get<U32>(0x1223dc)}) {
+        e.Write(msg+0xf40,id);
+        for(U32 state:{1,2,3,4,13}) {
+            e.Write(msg+0xf38,state);e.CheckPrompt(true);
+            assert(e.Read(msg+0xf38)==state && e.Read(msg+0xf40)==id);
+        }
+    }
+    // The shared action atlas can upload before the first HUD entry after
+    // a load. No submitted map means no arrows, even at full fade opacity.
+    constexpr U32 src=Env::ActionColors,dst=0x883000,mesh=0x884000;
+    e.Write(Env::ActionModel+4,mesh);
+    for(unsigned i=0;i<128;++i)e.Put<float>(src+4*i,i%4==3?1.f:.25f);
+    e.Write(HUD::Action+0x2c,Env::Counter);
+    const auto check_upload=[&](float arrows,float clock) {
+        const auto& fade=e.routing.minimap_fade;
+        assert(MinimapControl::CopyActionColors(e,mesh,dst,src,512,fade,false,e.now_us));
+        for(unsigned i=0;i<128;++i) {
+            const float native=i%4==3?1.f:.25f;
+            const unsigned q=i/16;
+            const float expected=i%4!=3?native:q==5?clock:(q==2 || q==3)?arrows:native;
+            assert(e.Get<float>(src+4*i)==native && e.Get<float>(dst+4*i)==expected);
+        }
+        e.alphas.clear();e.Run(0x3f9680,Env::CounterModel);
+        assert(e.alphas.size()==1 && e.alphas[0]==clock);
+    };
+    // Both direct and ranged token collection start B4. B5 is the
+    // alternate token text. A pickup lock must not hide the rest of the HUD.
+    for(U32 address:{0x3ad2e8,0x3adddc})assert(e.Read(address)==0xe3a010b4);
+    const auto previous_id=e.Get<U32>(msg+0xf40);
+    e.Write(player+0x1710,0x20000001);
+    for(U32 id:{0xb4,0xb5}) {
+        e.Write(msg+0xf40,id);
+        for(U32 state:{1,3,14}) {
+            e.Write(msg+0xf38,state);e.CheckPrompt(true);
+            check_upload(0,0);
+        }
+        e.Write(msg+0xfa0,player);e.CheckPrompt(false);e.Write(msg+0xfa0,0);
+        e.Write(Env::Play+0x22a0,1);e.CheckPrompt(false);e.Write(Env::Play+0x22a0,0);
+        e.Write(msg+0xf38,0);e.CheckPrompt(true);
+        assert(!MinimapControl::GameplayPrompt(e,Env::Play,false));
+    }
+    e.Write(msg+0xf40,0xb6);e.Write(msg+0xf38,3);e.CheckPrompt(false);
+    e.Write(msg+0xf40,previous_id);e.Write(player+0x1710,0);e.CheckPrompt(true);
+    check_upload(0,0);
+    auto& fade=e.routing.minimap_fade;
+    assert(!fade.initialized);
+    e.Write(MinimapControl::Owner+8,Env::Model);e.Write(MinimapControl::Owner+0x60,0);
+    e.Write(HUD::Action+0x68,1);
+    fade.Update(e,Env::Play,false,e.now_us);fade.submitted=e.now_us;
+    e.now_us+=HUDFade::FadeUs/2;
+    check_upload(.5f,0);check_upload(.5f,0);
+    assert(fade.opacity==1 && fade.Update(e,Env::Play,true,e.now_us) && fade.opacity==.5f);
+    e.now_us+=HUDFade::FadeUs/2;
+    check_upload(0,0);
+    fade.Update(e,Env::Play,true,e.now_us);
+    // Native close requests enter state 14 for three ticks. The HUD must
+    // keep drawing A while the message update counts down to cleanup.
+    e.Run(0x2e9a1c,msg);
+    for(U32 remaining:{3,2,1}) {
+        assert(e.Read(msg+0xf38)==14 && e.Read(msg+0xfa4)==remaining);
+        e.CheckPrompt(true,33333);
+        check_upload(0,0);
+        if(remaining>1)e.Run(0x4807f8,msg);
+    }
+    // The clock can return even while map submission is still blocked.
+    e.Write(msg+0xf38,0);e.Write(msg+0xfa4,0);
+    e.CheckPrompt(true,33333);check_upload(0,1);
+    e.Write(HUD::Action+0x2c,0);e.Write(Env::ActionModel+4,0);
+    e.Write(MinimapControl::Owner+8,0);fade={};
+    e.Write(msg+0xf38,15);e.CheckPrompt(false);
+    e.Write(msg+0xf38,14);e.Write(msg+0xfa0,player);e.CheckPrompt(false);
+    e.Write(msg+0xfa0,0);e.Write(msg+0xf38,3);
+    for(auto [at,value]:std::array<std::pair<U32,U32>,8>{{
+        {msg+0xfa0,player},{player+0x1710,0x20000040},{player+0x1710,1},
+        {player+0x12bc,1},{Env::Play+0x22a0,1},{Env::Play+0x5c2c,0x1400},
+        {Ocarina::Owner+0x14,12},{SaveMenu::Owner+0x28,2}}}) {
+        e.Write(at,value);e.CheckPrompt(false);e.Write(at,0);
+    }
+    e.paused=true;e.CheckPrompt(false);e.paused=false;
+    e.Write(msg+0xf38,0);e.Write(msg+0xc,0);
     // A-button visibility drives a quick fade in both directions. The native
     // .8 material must not dim the result, and repeated eyes/draws cannot speed it up.
     e.Setup();e.Expect(1);e.action_drawn=false;e.Expect(1);

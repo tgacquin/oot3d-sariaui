@@ -116,6 +116,183 @@ int main(int argc,char**argv) {
             assert(m.words[0x516eb0]==0 && m.words[cam+0x1a8]==native_calls);
         }
     };
+    // Meadow and Fire Temple use different settings and may have different
+    // distances. Preserve the solver's pose through targeting and release.
+    for(auto [scene,setting]:{std::pair{0x56u,0x35u},std::pair{4u,0x37u}}) {
+        Hook maze;
+        constexpr U32 view=play+0x188;
+        m.words[play+0x104]=scene;
+        m.words[cam+0x188]=7|(setting<<16);
+        m.words[view]=m.words[view+8]=0;m.words[view+4]=400;m.words[view+12]=240;
+        m.words[0x58795c]=scene==0x56;
+        const Vec aim{0,38,0},eye{0,scene==0x56?262.f:330.f,60};
+        U32 frame=0;
+        const float saved_fov=OOT3D::Camera::desired_fov.exchange(64.8f);
+        const auto projected=[&] {
+            std::array<U32,64> fp{};
+            fp[16]=m.words[cam+0x144];fp[23]=std::bit_cast<U32>(1.f);
+            OOT3D::Camera::Handle(m,view,fp,64.8f,GameplayLens(m,view),maze.GameplayFov(m,view));
+            assert(fp[16]==m.words[cam+0x144]);
+            return std::bit_cast<float>(fp[0]);
+        };
+        const auto update=[&](U32 mode,float fov) {
+            m.words[cam+0x18c]=mode;
+            m.words[cam+0x144]=std::bit_cast<U32>(fov);
+            r=regs;maze.Begin(m,r,++frame);
+            assert(r[13]==sp-Hook::ScratchSize);
+            Put(m,cam+0x80,aim);Put(m,cam+0x8c,eye);Put(m,cam+0xa4,eye);
+            r[0]=1;maze.Finish(m,r);
+            assert(r[15]==Resume && r[13]==sp && !maze.active);
+            Vec actual;
+            assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,actual) && actual==eye);
+            assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x80,actual) && actual==aim);
+            assert(near(projected(),64.8f+(fov-55.f)));
+        };
+        update(0,70);update(4,56.040752f);update(0,56.738716f);update(0,70);
+        stick_x=1;stick_y=-1;
+        update(0,70);update(1,70);update(0,70);update(5,55);update(0,70);
+        // The first Meadow exit cut 229 units to 152 in one tick. Keep the
+        // previous Link distance and ease both projections back to gameplay.
+        const float head=scene==0x56?38.f:50.f;
+        const float start=std::hypot(eye[1]-head,eye[2]);
+        for(unsigned pass=0;pass<2;++pass) {
+            m.words[cam+0x188]=7|(3u<<16);
+            float previous=start,previous_fov=79.8f;
+            for(unsigned tick=1;tick<=(pass?70u:10u);++tick) {
+                r=regs;begin(maze,++frame,eye,aim);
+                assert(maze.follow_heading && r[15]==Collision && maze.yaw_velocity==0);
+                Vec query;
+                assert(OOT3D::TitleScreen::ReadFloats(m,r[13],query));
+                const float distance=std::hypot(query[0],query[1]-head,query[2])-1.f;
+                assert(distance<=previous+.001f && previous-distance<(tick==1?1.f:6.f));
+                maze.Finish(m,r);
+                const float lens=projected();
+                assert(lens<=previous_fov+.001f && previous_fov-lens<.76f);
+                if(tick==1)assert(std::abs(lens-79.05f)<.001f);
+                previous=distance;previous_fov=lens;
+            }
+            if(!pass) {
+                m.words[cam+0x188]=7|(setting<<16);
+                update(0,65);update(0,70);
+            } else {
+                assert(std::abs(previous-(ConfiguredRadius(m)-1))<.001f);
+                assert(near(previous_fov,64.8f) && !maze.maze_exit);
+            }
+        }
+        stick_x=stick_y=0;r=regs;begin(maze,++frame,eye,aim);maze.Finish(m,r);
+        stick_x=1;r=regs;begin(maze,++frame,eye,aim);maze.Finish(m,r);
+        assert(!maze.follow_heading && maze.yaw_velocity!=0);
+        stick_x=0;OOT3D::Camera::desired_fov=saved_fov;
+        m.words[cam+0x18c]=6;
+        assert(!OOT3D::Camera::OverheadMaze(m,play));
+        m.words[cam+0x18c]=0;m.words[play+0xa64]=1;
+        assert(!OOT3D::Camera::OverheadMaze(m,play));
+        m.words[play+0xa64]=0;m.words[cam+0x188]=7|(3u<<16);
+        assert(GameplayLens(m,view));
+        m.words=native;r=regs;entry_state={};
+    }
+    // Sacred Forest Meadow, descending the stairs and stepping off the ladder.
+    {
+        Hook stairs;
+        constexpr U32 view=play+0x188;
+        const float saved_fov=OOT3D::Camera::desired_fov.exchange(64.8f);
+        m.words[view]=m.words[view+8]=0;m.words[view+4]=400;m.words[view+12]=240;
+        m.words[play+0x104]=0x56;
+        const auto projected=[&] {
+            std::array<U32,64> fp{};
+            fp[16]=m.words[cam+0x144];fp[23]=std::bit_cast<U32>(1.f);
+            OOT3D::Camera::Handle(m,view,fp,64.8f,GameplayLens(m,view) || stairs.MazeEntryLens(m,view),
+                                  stairs.GameplayFov(m,view));
+            assert(fp[16]==m.words[cam+0x144]);
+            return std::bit_cast<float>(fp[0]);
+        };
+        const Vec aim{0,38,0};
+        const auto solve=[&](U32 frame,U32 setting,U32 mode,float lens,Vec eye) {
+            m.words[cam+0x188]=7|(setting<<16);m.words[cam+0x18c]=mode;
+            m.words[cam+0x144]=std::bit_cast<U32>(lens);
+            r=regs;begin(stairs,frame,eye,aim);
+        };
+        solve(6504,3,0,44,{0,38,-145.4f});
+        assert(r[15]==Collision);
+        Put(m,r[13],{0,38,-145.4f});stairs.Finish(m,r);
+        assert(near(projected(),64.8f));
+        stick_x=1;
+        for(unsigned tick=0;tick<=9;++tick) {
+            const float distance=119.5f+tick*8;
+            const float lens=44.6f+tick*.45f;
+            solve(6505+tick,53,0,lens,{0,38,-distance});
+            if(tick<9) {
+                assert(r[15]==Collision && !stairs.active && stairs.follow_heading);
+                Vec query;
+                assert(OOT3D::TitleScreen::ReadFloats(m,r[13],query));
+                if(!tick)assert(near(query[2],-146.4f));
+                query[2]+=1; // Native collision inset.
+                if(tick==2)query[2]=-110; // A closer wall always wins.
+                Put(m,r[13],query);stairs.Finish(m,r);
+                if(tick==2)assert(near(stairs.maze_exit->radius,111.f));
+            } else {
+                assert(!stairs.maze_entry && near(projected(),64.8f+lens-55.f));
+            }
+            if(!tick)assert(near(projected(),64.8f));
+            assert(r[15]==Resume && r[13]==sp && projected()==projected());
+        }
+        stick_x=0;
+        solve(7520,53,5,44,{0,246.55f,-99.6f});
+        assert(near(projected(),53.8f));
+        // Mode 16 reverses pitch for a single update at frame 7528.
+        constexpr float angles[]={61.4f,57.7f,54.6f,51.8f,49.3f,46.9f,42.8f,45.3f,42.3f,
+                                  38.3f,34.4f,31.f,28.f,25.5f,23.3f,21.5f};
+        float previous=64.6f,previous_lens=projected();
+        for(unsigned i=0;i<std::size(angles);++i) {
+            const float angle=angles[i]*PitchRadians;
+            solve(7521+i,1,i<6?5:i==7?16:0,44.5f,{0,38+200*std::sin(angle),-200*std::cos(angle)});
+            assert(r[15]==Collision);
+            stairs.Finish(m,r);
+            const float elevation=-stairs.pitch/PitchRadians,lens=projected();
+            assert(elevation<=previous && previous-elevation<5);
+            assert(lens>=previous_lens-.001f && lens-previous_lens<2);
+            if(!i)assert(near(lens,53.8f));
+            previous=elevation;previous_lens=lens;
+        }
+        assert(near(previous_lens,64.8f) && near(previous,21.5f));
+        OOT3D::Camera::desired_fov=saved_fov;
+        m.words=native;r=regs;entry_state={};
+    }
+    // Dodongo's Cavern retains PUSH_PULL and a 70-degree native lens while
+    // L changes the player flags. Recenter on shape yaw for a tap or hold.
+    for(unsigned held:{1u,12u}) {
+        Hook push;
+        constexpr U32 view=play+0x188;
+        m.words[view]=m.words[view+8]=0;m.words[view+4]=400;m.words[view+12]=240;
+        m.words[play+0x104]=1;m.words[cam+0x188]=7|(62u<<16);
+        m.words[cam+0x18c]=PushPull;m.words[cam+0x144]=std::bit_cast<U32>(70.f);
+        m.words[player+0xbc]=0xc0000000; // Facing -X, independent of travel.
+        distance_scale=1.2f;
+        for(unsigned tick=0;tick<=16;++tick) {
+            const bool pressed=tick && tick<=held;
+            m.words[player+0x1710]=pressed?(tick==1?0x8000:0x20000):0;
+            Put(m,player+0x28,{float(tick),0,0});
+            stick_x=(held>1 && pressed) || tick==16 ? 1.f : 0.f;
+            assert(Allowed(m,cam) && !Targeting(m,cam) && GameplayLens(m,view));
+            r=regs;begin(push,2000+tick);
+            assert(push.active && r[15]==Collision);
+            Vec query,aim;
+            assert(OOT3D::TitleScreen::ReadFloats(m,r[13],query));
+            assert(OOT3D::TitleScreen::ReadFloats(m,r[13]+0x28,aim));
+            assert(std::abs(std::hypot(query[0]-aim[0],query[1]-aim[1],query[2]-aim[2])-180.f)<.001f);
+            push.Finish(m,r);
+            std::array<U32,64> fp{};
+            fp[16]=m.words[cam+0x144];fp[23]=std::bit_cast<U32>(1.f);
+            OOT3D::Camera::Handle(m,view,fp,64.8f,GameplayLens(m,view),push.GameplayFov(m,view));
+            assert(near(std::bit_cast<float>(fp[0]),64.8f));
+            if(tick<16) {
+                const float t=std::min(1.f,tick/8.f),weight=t*t*(3-2*t);
+                assert(near(push.yaw,-90*PitchRadians*weight));
+                assert(near(push.pitch,-25*PitchRadians*weight));
+            } else assert(!near(push.yaw,-90*PitchRadians)); // Manual orbit resumes.
+        }
+        m.words=native;r=regs;entry_state={};stick_x=0;distance_scale=1;
+    }
     // Quick chest openings keep orbit through the queued action and item
     // action. Their shared auto-walk flag must not start a door handoff.
     {
@@ -356,13 +533,15 @@ int main(int argc,char**argv) {
         m.words[player+0x1710]=0;
         r=regs;begin(h);assert(near(h.pitch,inherited) && h.pitch_recovery);
         h.Finish(m,r);
-        const float limit=direction<0?MinimumPitch:MaximumPitch;
+        const float follow_angle=std::atan2(10.f,20.f); // Default native pose in begin().
         float previous=h.pitch;
         for(unsigned frame=0;frame<100;++frame) {
             stick_y=reverse && frame<20?-direction:0;
             r=regs;begin(h);assert(r[15]==Collision && h.active);
-            assert(direction*(h.pitch-previous)<=1e-6f);
-            if(!reverse)assert(direction*(h.pitch-limit)>=-1e-6f);
+            if(!reverse) {
+                assert(h.follow_heading && direction*(h.pitch-previous)<=1e-6f);
+                assert(direction*(h.pitch-follow_angle)>=-1e-6f);
+            }
             if(frame==3) {
                 const Vec collision_eye{0,50,-80};Put(m,r[13],collision_eye);
                 h.Finish(m,r);
@@ -371,9 +550,29 @@ int main(int argc,char**argv) {
             previous=h.pitch;
         }
         assert(!h.pitch_recovery && h.pitch>=MinimumPitch && h.pitch<=MaximumPitch);
-        if(!reverse)assert(h.pitch==limit);
+        if(!reverse)assert(near(h.pitch,follow_angle));
     }
     stick_y=0;
+    // Captured hookshot route: adult aim, flight, free fall, then NORMAL.
+    // Also cover cancelling look/aim directly, including a held aiming stick.
+    for (U32 aim : {6u,7u,11u}) for (bool fly : {false,true}) {
+        if (fly && aim!=7) continue;
+        m.words=native;h={};stick_x=.8f;stick_y=0;
+        const auto tick=[&](unsigned frame,U32 mode,Vec native_eye) {
+            m.words[cam+0x18c]=mode;r=regs;begin(h,frame,native_eye);h.Finish(m,r);
+        };
+        tick(943,0,{40,90,60});assert(!h.follow_heading);
+        tick(944,aim,{40,90,60});assert(!h.active);
+        if (fly) {
+            tick(1016,9,{40,90,60});assert(!h.active);
+            tick(1033,16,{40,90,60});
+        }
+        tick(1034,0,{20,90,80});
+        assert(h.follow_heading && h.follow_native_pitch && near(h.yaw,std::atan2(1.f,0.f)));
+        stick_x=0;tick(1035,0,{40,90,60});assert(h.follow_heading && near(h.yaw,0));
+        stick_x=.8f;tick(1036,0,{40,90,60});assert(!h.follow_heading);
+    }
+    stick_x=0;
     // Native handlers can transfer control during the call. Do not override a
     // newly started dialogue/subcamera or restore the saved pre-call view.
     m.words=native;h={};r=regs;h.Begin(m,r);
@@ -614,6 +813,12 @@ int main(int argc,char**argv) {
         target();
         for(unsigned i=0;i<=Hook::ReleaseFrames;++i)angle=turn({40,90,60});
         assert(near(angle,0));
+        stick_x=.8f;
+        target();
+        assert(h.target_view && h.yaw_velocity==0);
+        const float first_turn=turn({40,90,60});
+        assert(!h.follow_heading && h.yaw_velocity!=0);
+        assert(!near(turn({40,90,60}),first_turn));
     }
     // Manual orbit gives way to native follow on scene loads, room changes,
     // door cameras, cutscene/subcamera returns, and same-room changes of age.
@@ -657,7 +862,8 @@ int main(int argc,char**argv) {
             if(frame==1066)stick_x=0;
             if(frame==1067)stick_y=-.8f;
             r=regs;begin(h,frame);h.Finish(m,r);
-            assert(h.follow_heading==(frame<1067));
+            assert(h.follow_heading==(!held && frame<1067));
+            if(held && frame==1064)assert(h.yaw_velocity!=0);
         }
     }
     // A talk request can finish without a TALK pose. A stick held through
@@ -729,6 +935,50 @@ int main(int argc,char**argv) {
         assert(std::abs(tick(41,0,{0,440,-180})-468)<.001f);
         for(unsigned i=42;i<82;++i)tick(i,5,{0,540,-180});
         assert(std::abs(tick(82,5,{0,540,-180})-468)<.001f);
+    }
+    // Scene 82: climb in follow, tilt the camera away, press L on the
+    // ladder (mode 12), then release back to mode 5 at the same height.
+    for(bool held_stick:{false,true}) {
+        m.words=native;h={};h.follow_heading=true;distance_scale=1;
+        m.words[play+0x104]=82;m.words[0x58795c]=0;
+        const Vec link{4,498,-180}, aim{4,548,-180};
+        Put(m,player+0x28,link);
+        Vec solver_eye{4,548-200*std::sin(42*PitchRadians),-180-200*std::cos(42*PitchRadians)};
+        const Vec ideal{solver_eye[0],solver_eye[1],solver_eye[2]-2};
+        Put(m,cam+0x80,aim);Put(m,cam+0x8c,solver_eye);Put(m,cam+0xa4,ideal);
+        unsigned frame=0;
+        const auto tick=[&](U32 mode,U32 buttons=0u) {
+            m.words[cam+0x18c]=mode;m.words[player+0x1710]=0x200000|buttons;
+            r=regs;h.Begin(m,r,++frame);
+            assert(r[13]==sp-Hook::ScratchSize && r[15]==regs[1]);
+            // A stationary climb uses the previous ray. The guest must see
+            // its own eye, aim and collision request even in manual orbit.
+            Vec observed;
+            for(const auto [offset,expected]:{std::pair{0x80u,aim},std::pair{0x8cu,solver_eye},
+                                            std::pair{0xa4u,ideal}}) {
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+offset,observed) && observed==expected);
+            }
+            h.Finish(m,r);assert(r[15]==Collision);h.Finish(m,r);
+            return h.pitch/PitchRadians;
+        };
+        stick_x=stick_y=0;
+        assert(std::abs(tick(5)-42)<.01f);
+        stick_y=-1;
+        for(int i=0;i<72;++i)tick(5);
+        assert(!h.follow_heading && h.pitch<0);
+        stick_y=0;const float manual=tick(5,0x8000);
+        assert(std::abs(tick(12,0x8000)-manual)<.01f && h.follow_heading);
+        stick_x=held_stick?.8f:0.f;
+        for(int i=0;i<8;++i)tick(12,0x8000);
+        assert(h.follow_heading && h.yaw_velocity==0 && h.pitch/PitchRadians>manual+10);
+        tick(5);
+        assert(h.follow_heading==!held_stick);
+        if(held_stick)assert(h.yaw_velocity!=0);
+        else {
+            for(int i=0;i<30;++i)tick(5);
+            assert(std::abs(h.pitch/PitchRadians-42)<.01f);
+        }
+        stick_x=stick_y=0;
     }
     // Kakariko capture 1290..1405: tapping L repeatedly switched a settled
     // aim of 50 to 68 and back. Exercise both mode dispatches and collision.
@@ -842,10 +1092,11 @@ int main(int argc,char**argv) {
     }
     // Parallel1 can still be above its configured level pitch during entry.
     // Preserve the angle it produced, including when extending the view for
-    // the configured distance. NORMAL then owns vertical follow until stick input.
+    // the configured distance. NORMAL keeps advancing while the displayed
+    // pitch eases back to it. A stick turn after release uses the visible ray.
     for(float native_radius:{90.f,200.f})for(float elevation:{20.f,-15.f})
-    for(bool cancel:{false,true}) {
-        m.words=native;h={};stick_x=stick_y=0;distance_scale=1;
+    for(unsigned cancel:{1u,4u,99u}) {
+        m.words=native;h={};stick_x=stick_y=.8f;distance_scale=1;
         const Vec aim{0,38,0};
         const auto native_eye=[&](float degrees) -> Vec {
             const float angle=degrees*PitchRadians;
@@ -856,17 +1107,31 @@ int main(int argc,char**argv) {
         m.words[cam+0x3c]=0;m.words[cam+0x24]=0;m.words[cam+0x38]=0;
         r=regs;r[1]=Hook::ParallelHandler;h.Begin(m,r);h.Finish(m,r);
         if(r[15]==Collision)h.Finish(m,r);
+        assert(h.target_view && !h.active && h.yaw_velocity==0 && h.pitch_velocity==0);
+        stick_x=stick_y=0;
         Vec eye;assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,eye));
         assert(std::abs(std::atan2(eye[1]-aim[1],-eye[2])/PitchRadians-elevation)<.01f);
         m.words[cam+0x18c]=0;m.words[player+0x1710]=0;
         m.words[cam+0x20]=std::lround(35.f*32768.f/180.f);
-        for(unsigned tick=0;tick<8;++tick) {
-            stick_x=cancel && tick==1?.8f:0.f;
+        float displayed=elevation;
+        for(unsigned tick=0;tick<=9;++tick) {
+            stick_x=cancel==tick?.8f:0.f;
             r=regs;r[1]=Hook::NormalHandler;h.Begin(m,r);
-            const float normal=elevation+tick*.5f;
+            // Running release in the Deku Tree jumped 5.78 degrees in one tick.
+            const float normal=elevation+(tick?5.78f+(tick-1)*.5f:0.f);
             Put(m,cam+0x80,aim);Put(m,cam+0x8c,native_eye(normal));
             h.Finish(m,r);assert(r[15]==Collision);h.Finish(m,r);
-            assert(std::abs(h.pitch/PitchRadians+(cancel?elevation:normal))<.01f);
+            if(tick<cancel) {
+                assert(std::abs(h.pitch/PitchRadians+normal)<.01f);
+                displayed=std::lerp(displayed,normal,std::min(1.f,tick/8.f));
+            } else {
+                assert(!h.follow_heading && !h.parallel_release);
+                if(tick==cancel)assert(h.yaw_velocity!=0);
+            }
+            Vec shown;
+            assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,shown));
+            const float angle=std::atan2(shown[1]-aim[1],std::hypot(shown[0],shown[2]))/PitchRadians;
+            assert(std::abs(angle-displayed)<.01f);
         }
     }
     // Forest capture 3723..3765: running at 5.5 units/tick used to introduce
@@ -1143,7 +1408,132 @@ int main(int argc,char**argv) {
         enabled=false;assert(!EntryView(m,cam));enabled=true;
         reset_epoch.fetch_add(1);assert(!EntryView(m,cam));
     }
+    // Lost Woods log. Auto-walk ends nine updates before the fade. The
+    // outgoing manual view must not wait until fade completion to follow.
+    for(bool steering:{false,true}) {
+        m.words=native;h={};entry_state={};distance_scale=1;stick_x=stick_y=0;
+        m.words[play+0x104]=91;m.words[play+0x7f10]=3<<16;
+        m.words[play+0x4c30]=m.words[play+0x4c34]=m.words[play+0x5c2c]=0;
+        Vec previous{};
+        for(unsigned i=0;i<=13;++i) {
+            if(i==10)m.words[play+0x7f10]=0;
+            m.words[player+0x1710]=i?0:0x20000000;
+            stick_x=steering?.5f:0;
+            const float z=-2668.5f+5.5f*i;
+            Put(m,player+0x28,{802,0,z});
+            r=regs;r[1]=Hook::NormalHandler;h.Begin(m,r,9773+i);
+            const Vec aim{802,38,z-3.7f},raw{802,61,z-142.2f};
+            Put(m,cam+0x80,aim);Put(m,cam+0x8c,raw);Put(m,cam+0xa4,raw);
+            h.Finish(m,r);assert(r[15]==Collision);
+            assert(OOT3D::TitleScreen::ReadFloats(m,r[13],eye));
+            if(i) {
+                assert(h.follow_heading==!steering);
+                if(!steering)assert(eye[2]-previous[2]>5 && eye[2]-previous[2]<6.5f);
+                else assert(h.yaw_velocity!=0);
+            }
+            previous=eye;h.Finish(m,r);
+        }
+        assert(!h.walk_blend);
+    }
+    // Grotto -> Meadow. The airborne camera inherits the moving subcamera
+    // at ~133 units and 60 degrees. An unrelated subcamera must not opt in.
+    for(bool grotto:{false,true}) {
+        m.words=native;h={};entry_state={};stick_x=stick_y=0;
+        m.words[play+0x104]=grotto?62:91;h.ObserveTransition(m,play);
+        m.words[play+0x104]=86;m.words[play+0xa64]=1;m.words[cam+0x18c]=13;
+        m.words[play+0x4c30]=m.words[play+0x4c34]=m.words[play+0x5c2c]=0;
+        m.words[play+0x7f10]=3<<16;
+        r=regs;h.Begin(m,r,19);h.Finish(m,r);assert(r[13]==sp);
+        m.words[play+0xa64]=0;
+        m.words[cam+0x144]=std::bit_cast<U32>(60.f);
+        for(unsigned i=0;i<=Hook::ReleaseFrames+1;++i) {
+            if(i==3)m.words[play+0x7f10]=0;
+            const Vec aim{0,134,-3.f*i},raw{0,117.33f,132.f-3.f*i};
+            Put(m,player+0x28,{0,114,aim[2]});
+            r=regs;begin(h,20+i,raw,aim);
+            if(!grotto) {assert(r[15]==Collision && !h.native_entry.valid);break;}
+            if(i<=1) {
+                assert(r[15]==Resume && near(h.GameplayFov(m,play+0x188),60.f));
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,eye) && eye==raw);
+            } else {
+                assert(r[15]==Collision);
+                assert(OOT3D::TitleScreen::ReadFloats(m,r[13],eye));
+                if(i<=4)assert(std::abs(eye[2]-raw[2])<2);
+                h.Finish(m,r);
+            }
+        }
+        if(grotto)assert(!h.entry_release && near(h.GameplayFov(m,play+0x188),52.f));
+    }
+    // Phantom Ganon boss challenge. The entrance is up against a wall.
+    // The game must start each update from its own eye AND pre-collision
+    // eye, not the clipped display ray, including the handoff to orbit.
+    for(bool smooth:{false,true}) {
+        m.words=native;h={};entry_state={};stick_x=stick_y=0;distance_scale=1;
+        smooth_collision_return=smooth;
+        m.words[0x58795c]=0;m.words[play+0x104]=20;m.words[cam+0x188]=7|(4<<16);
+        m.words[play+0x4c30]=m.words[play+0x4c34]=m.words[play+0x5c2c]=0;
+        m.words[play+0x7f10]=1u<<16;m.words[player+0x1710]=0x20000000;
+        Put(m,player+0x28,{-474,-193,-3040});
+        const Vec aim{-474,-132.518f,-3040},raw{-497.0412f,-109.8522f,-3026.6707f};
+        const Vec ideal{-627.5f,-93.735f,-2951.38f},clipped{-505,-101.9f,-3022};
+        const auto length=[&](Vec v){return std::hypot(v[0]-aim[0],v[1]-aim[1],v[2]-aim[2]);};
+        for(unsigned frame=1;frame<=20;++frame) {
+            if(frame==20)m.words[play+0x7f10]=m.words[player+0x1710]=0;
+            r=regs;r[1]=Hook::NormalHandler;h.Begin(m,r,frame);
+            if(frame>1) {
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,eye) && eye==raw);
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+0xa4,eye) && eye==ideal);
+                assert(OOT3D::TitleScreen::ReadFloats(m,r[13],eye) && eye==clipped);
+            }
+            Put(m,cam+0x80,aim);Put(m,cam+0x8c,raw);Put(m,cam+0xa4,ideal);
+            h.Finish(m,r);assert(r[15]==Collision && h.active==(frame==20));
+            assert(OOT3D::TitleScreen::ReadFloats(m,r[13],eye));
+            if(frame==1 || (!smooth && frame<20))assert(std::abs(length(eye)-200)<.001f);
+            if(smooth && frame>1)assert(length(eye)<=length(clipped)+3.51f);
+            Put(m,r[13],clipped);h.Finish(m,r);
+            assert(r[13]==sp && h.last_eye==clipped);
+            if(frame==1) {
+                // Dropped updates and ownership changes invalidate the saved pose.
+                for(unsigned change=0;change<4;++change) {
+                    auto copy=h;auto mem=m;auto arg=regs;
+                    if(change==0)mem.words[play+0x104]=21;
+                    if(change==1)mem.words[cam+0x18c]=1;
+                    if(change==2)++copy.epoch;
+                    copy.Begin(mem,arg,change==3?4:2);
+                    assert(OOT3D::TitleScreen::ReadFloats(mem,cam+0x8c,eye) && eye==clipped);
+                }
+            }
+        }
+    }
+    smooth_collision_return=true;
     entry_state={};
+    // Zelda at the window. On frame 333 the script has placed both camera
+    // vectors before dispatch, while Link has the same movement lock as a door.
+    for(bool follow:{false,true}) {
+        m.words=native;h={};entry_state={};
+        m.words[play+0x104]=74;
+        m.words[play+0x4c30]=m.words[play+0x4c34]=m.words[play+0x5c2c]=m.words[play+0x7f10]=0;
+        h.active=true;h.owner=cam;h.player_owner=player;h.scene=74;h.epoch=reset_epoch.load();
+        h.follow_heading=h.follow_native_pitch=follow;
+        h.current_frame=332;h.last_eye={-289.6463f,169.7373f,-52.87825f};
+        m.words[cam+0x188]=7|(33u<<16);
+        m.words[player+0x1710]=0x20000000;
+        Put(m,player+0x28,{-429,84,0});
+        const Vec eye{-441,120,0},aim{-490,115,0};
+        Put(m,cam+0x8c,eye);Put(m,cam+0xa4,eye);Put(m,cam+0x80,aim);
+        m.words[cam+0x144]=std::bit_cast<U32>(45.f);
+        for(unsigned frame:{333u,334u}) {
+            if(frame==334)m.words[player+0x1710]=0; // The script still owns the shot.
+            r=regs;h.Begin(m,r,frame);h.Finish(m,r);
+            assert(!h.door_start.valid && !h.active && r[15]==Resume && r[13]==sp);
+            assert(!GameplayLens(m,play+0x188) && !h.DoorStartLens(m,play+0x188));
+            Vec v;
+            assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,v) && v==eye);
+            assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x80,v) && v==aim);
+        }
+        m.words[cam+0x188]=7|(1u<<16);
+        assert(Allowed(m,cam));
+    }
     // Auto-walk starts before DOOR0. Capture 4635 -> 4636 uses setting 4
     // and cut ~90 units inward; the opposite side uses 62 and was protected.
     // Every ordinary gameplay setting must use the same handoff, preserving
@@ -1341,6 +1731,182 @@ int main(int argc,char**argv) {
             h.Finish(m,r);assert(r[13]==sp && r[15]==Resume);
         }
         assert(near(h.radius,goal) && near(previous_fov,52.f) && !h.entry_release);
+    }
+    // Lon Lon Ranch: the first NORMAL frame shortened a stationary ray by 62.75 units.
+    {
+        m.words=native;h={};entry_state={};stick_x=stick_y=0;
+        m.words[play+0x104]=99;
+        const Vec aim{882.36377f,71.577805f,-2950.9353f}, start{700,125,-3426};
+        const Vec first_eye{721.61932f,118.59091f,-3367.4363f};
+        Put(m,cam+0x80,aim);Put(m,cam+0x8c,start);
+        m.words[cam+0x144]=std::bit_cast<U32>(60.f);
+        m.words[cam+0x188]=7|(FixedEntranceSetting<<16);
+        r=regs;h.Begin(m,r,17);h.Finish(m,r);
+        r=regs;h.Begin(m,r,18);m.words[cam+0x188]=7|(1u<<16);h.Finish(m,r);
+        for(unsigned tick=0;tick<=10;++tick) {
+            r=regs;r[1]=Hook::NormalHandler;h.Begin(m,r,19+tick);
+            m.words[cam+0x144]=std::bit_cast<U32>(59.6f-.3f*tick);
+            m.words[cam+0x4c]=14-tick;
+            Put(m,cam+0x8c,first_eye);h.Finish(m,r);
+            Vec view_eye=first_eye;
+            const bool eased=h.EaseEntryEye(m,cam,19+tick,view_eye);
+            assert(eased==(tick<10));
+            if(!tick)assert(std::hypot(view_eye[0]-start[0],view_eye[1]-start[1],view_eye[2]-start[2])<2.f);
+            if(tick>=9)assert(view_eye==first_eye);
+            Vec solver;
+            assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,solver) && solver==first_eye);
+        }
+    }
+    // Mido's House -> Kokiri Forest. START1 still owns the wide shot after
+    // the transition flags clear. NORMAL can restore another eye on dispatch.
+    for(float start_fov:{60.f,45.f})for(unsigned manual_tick:{100u,3u,12u}) {
+        m.words=native;h={};entry_state={};stick_x=stick_y=0;distance_scale=1;
+        const Vec shot_at{-384.86786f,117.53664f,-383.00977f},shot_eye{-194,173,-561};
+        Put(m,player+0x28,{-445,.4028f,-476});
+        m.words[cam+0x188]=7|(0x20u<<16);
+        m.words[cam+0x144]=std::bit_cast<U32>(start_fov);
+        const U32 view=play+0x188;
+        m.words[view]=m.words[view+8]=0;m.words[view+4]=400;m.words[view+12]=240;
+        const auto projected_fov=[&] {
+            std::array<U32,64> fp{};
+            fp[16]=m.words[cam+0x144];fp[23]=std::bit_cast<U32>(1.f);
+            const bool override_lens=GameplayLens(m,view) || h.DoorStartLens(m,view) || h.SaveQuitLens(m,view);
+            OOT3D::Camera::Handle(m,view,fp,62.f,override_lens,h.GameplayFov(m,view));
+            return std::bit_cast<float>(fp[0]);
+        };
+        const auto shot_fov=OOT3D::Camera::Widen(start_fov,62.f);
+        for(unsigned frame=2;frame<=32;++frame) {
+            m.words[play+0x7f10]=frame<8?1u<<16:0;
+            m.words[player+0x1710]=frame<12?0x20000000:0;
+            r=regs;h.Begin(m,r,frame);
+            assert(r[13]==sp && !GameplayLens(m,play+0x188));
+            Put(m,cam+0x80,shot_at);Put(m,cam+0x8c,shot_eye);
+            // The final fixed handler publishes NORMAL before drawing the
+            // held shot. Orbit's first follow update runs one frame later.
+            if(frame==32)m.words[cam+0x188]=7|(1u<<16);
+            h.Finish(m,r);
+            assert(near(projected_fov(),shot_fov));
+            assert(h.native_entry.valid && h.native_entry.eye==shot_eye && h.native_entry.at==shot_at);
+            assert(r[15]==Resume && !h.active);
+        }
+        Vec query,previous_eye=shot_eye;
+        float previous_lens=shot_fov;
+        const auto separation=[](const Vec& a,const Vec& b) {
+            return std::hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+        };
+        for(unsigned tick=0;tick<=7+Hook::ReleaseFrames;++tick) {
+            const Vec pos{-446.24f-.5f*tick,.51f,-440.56f+.8f*tick};
+            Put(m,player+0x28,pos);
+            const bool manual=tick>=manual_tick;
+            stick_x=manual?.3f:0;
+            r=regs;r[1]=Hook::NormalHandler;h.Begin(m,r,33+tick);
+            const Vec native_at{pos[0],pos[1]+38,pos[2]};
+            const Vec native_eye{pos[0],pos[1]+64,pos[2]-190+3*std::min(tick,7u)};
+            const Vec native_next{native_eye[0],native_eye[1],native_eye[2]-1};
+            // The normal handler first has a live distance timer, then keeps
+            // zooming with only the lens changing. Both phases own the view.
+            const float lens=tick==5?(start_fov>52?52.976696f:51.0032f):
+                std::lerp(start_fov,52.f,std::clamp(int(tick)-2,0,4)*.25f);
+            m.words[cam+0x4c]=tick<3?3-tick:0;
+            m.words[cam+0x144]=std::bit_cast<U32>(lens);
+            Put(m,cam+0x80,native_at);Put(m,cam+0x8c,native_eye);Put(m,cam+0xa4,native_next);
+            h.Finish(m,r);
+            if(!manual && tick<=7) {
+                assert(r[15]==Resume && r[13]==sp);
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,query) && query==native_eye);
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x80,query) && query==native_at);
+                assert(OOT3D::TitleScreen::ReadFloats(m,cam+0xa4,query) && query==native_next);
+                if(tick<6)assert(near(projected_fov(),OOT3D::Camera::Widen(lens,62.f)));
+                assert(tick<7?h.native_entry.valid:(h.active && h.follow_heading && h.entry_release));
+                previous_eye=native_eye;
+            } else {
+                assert(r[15]==Collision && h.active && h.follow_heading!=manual);
+                assert(OOT3D::TitleScreen::ReadFloats(m,r[13],query));
+                if(tick==manual_tick)assert(separation(query,previous_eye)<2.f);
+                // The guest clear-ray check backs the requested eye off by one unit.
+                Vec aim;
+                assert(OOT3D::TitleScreen::ReadFloats(m,r[13]+0x28,aim));
+                const float length=separation(query,aim);
+                for(unsigned i=0;i<3;++i)query[i]+=(aim[i]-query[i])/length;
+                Put(m,r[13],query);
+                if(!manual && tick==8)assert(separation(query,native_eye)<.5f);
+                previous_eye=query;
+                h.Finish(m,r);assert(r[13]==sp && r[15]==Resume);
+            }
+            const float display_lens=projected_fov();
+            if(!manual && tick>=6) {
+                assert((display_lens-previous_lens)*(52.f-start_fov)>=0);
+                assert(std::abs(display_lens-previous_lens)<.09f);
+                assert(m.words[cam+0x144]==std::bit_cast<U32>(52.f));
+            }
+            previous_lens=display_lens;
+        }
+        if(manual_tick==100)assert(!h.entry_release && near(h.radius,150.f) && near(previous_lens,62.f));
+        stick_x=0;
+    }
+    // Lock both axes on the three upper boards, including a pan on
+    // approach. NORMAL still supplies the downward tilt.
+    for(Vec board:{Vec{-173,800,-182},Vec{255,800,-65},Vec{-68,800,255}}) {
+        m.words=native;h={};entry_state={};distance_scale=1;
+        m.words[play+0x104]=0;m.words[cam+0x188]=7|(67u<<16);
+        stick_x=.7f;stick_y=.4f;
+        auto step=[&](unsigned frame,Vec pos,float down) {
+            Put(m,player+0x28,pos);
+            r=regs;r[1]=Hook::NormalHandler;h.Begin(m,r,frame);
+            Vec at=pos;at[1]+=35;
+            Vec eye;assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x8c,eye));
+            Vec old;assert(OOT3D::TitleScreen::ReadFloats(m,cam+0x80,old));
+            const float angle=std::atan2(old[0]-eye[0],old[2]-eye[2]);
+            const float reach=150*std::cos(down*PitchRadians);
+            eye={at[0]-reach*std::sin(angle),at[1]+150*std::sin(down*PitchRadians),at[2]-reach*std::cos(angle)};
+            Put(m,cam+0x80,at);Put(m,cam+0x8c,eye);Put(m,cam+0xa4,eye);
+            h.Finish(m,r);assert(r[15]==Collision);h.Finish(m,r);
+        };
+        const Vec rim{-258,800,-278};
+        Put(m,cam+0x80,{-258,838,-278});Put(m,cam+0x8c,{-200,888,-160});
+        step(1,rim,20);assert(!h.ledge_view && !h.follow_heading && h.yaw_velocity!=0);
+        for(unsigned i=2;i<80;++i) {
+            if(i==10)stick_x=stick_y=0;
+            if(i==30)stick_y=-1;
+            const float before=h.yaw;
+            step(i,board,std::min(75.f,20.f+i));
+            assert(h.ledge_view && h.follow_heading && h.yaw_velocity==0 && h.pitch_velocity==0);
+            const float delta=std::abs(std::remainder(h.yaw-before,360.f*PitchRadians));
+            assert(delta<=((i==2?.5f:3.5f)+.001f)*PitchRadians);
+        }
+        assert(std::abs(h.pitch+75*PitchRadians)<.001f);
+        assert(std::sin(h.yaw)*board[0]+std::cos(h.yaw)*board[2]<-220);
+        step(80,{-230,800,-230},70);assert(h.ledge_view);
+        step(81,rim,65);assert(!h.ledge_view && h.wait_for_stick_release && h.follow_heading);
+        stick_y=0;step(82,rim,60);assert(!h.wait_for_stick_release);
+        stick_x=1;step(83,rim,55);assert(!h.follow_heading && h.yaw_velocity!=0);
+        stick_x=0;step(84,board,50);assert(h.ledge_view && h.follow_heading);
+        board[1]=400;step(85,board,45);assert(!h.ledge_view);
+        board[1]=800;m.words[play+0x104]=1;step(86,board,40);assert(!h.ledge_view);
+    }
+    // Locked door, frames 4287-89. Auto-walk may already have ended
+    // when the final DOOR0 dispatch changes the setting back to 67.
+    for(bool change_inside_handler:{false,true}) {
+        m.words=native;h={};entry_state={};stick_x=stick_y=0;distance_scale=1;
+        m.words[play+0x104]=0;m.words[cam+0x188]=7|(29u<<16);
+        m.words[cam+0x144]=std::bit_cast<U32>(55.f);
+        const Vec aim{-650.37f,841.68f,-13.204f},last{-592.461f,857.338f,-12.516f};
+        Put(m,player+0x28,{-650.37f,800,-13.204f});
+        Put(m,cam+0x80,aim);Put(m,cam+0x8c,last);
+        r=regs;r[1]=Hook::DoorHandler;h.Begin(m,r,4288);
+        if(change_inside_handler)m.words[cam+0x188]=7|(67u<<16);
+        h.Finish(m,r);assert(h.native_entry.valid);
+        m.words[cam+0x188]=7|(67u<<16);
+        for(unsigned i=0;i<=Hook::ReleaseFrames;++i) {
+            r=regs;r[1]=Hook::NormalHandler;
+            begin(h,4289+i,{-570.75f,862.72f,-12.286f},aim);
+            assert(r[15]==Collision && h.follow_heading);
+            Vec requested;assert(OOT3D::TitleScreen::ReadFloats(m,r[13],requested));
+            if(!i)for(unsigned j=0;j<3;++j)assert(std::abs(requested[j]-last[j])<.001f);
+            else assert(std::abs(requested[0]-h.last_eye[0])<8.f);
+            h.Finish(m,r);
+        }
+        assert(!h.entry_release && h.last_eye[0]>-520);
     }
     // Captured Fire Temple -> crater auto-walk: script state 3 used to
     // prevent remembering the 162-unit view, causing a one-frame jump to 249.

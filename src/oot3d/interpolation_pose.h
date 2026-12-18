@@ -386,6 +386,12 @@ inline bool StalfosVisibilityChange(const Sample& a,const Sample& b,unsigned slo
         a.model==b.model && a.bone_count==b.bone_count && a.skinning==b.skinning &&
         a.bone_ids==b.bone_ids;
 }
+inline Matrix TransposeBasis(Matrix pose) {
+    for (unsigned row = 0; row < 3; ++row)
+        for (unsigned col = row + 1; col < 3; ++col)
+            std::swap(pose[row][col], pose[col][row]);
+    return pose;
+}
 inline std::optional<Matrix> BlendPalette(const Sample& a,const Sample& b,unsigned slot,double fraction=.5) {
     if(StalfosVisibilityChange(a,b,slot)) {
         // Snap visibility at the native tick. Blending to zero would drag a
@@ -438,7 +444,19 @@ inline std::optional<Matrix> BlendPalette(const Sample& a,const Sample& b,unsign
         if(const auto rigid=Half(a.world[slot],b.world[slot],fraction))return rigid;
         return HalfElasticPalette(a.world[slot],b.world[slot],fraction,.5);
     }
-    return Half(a.world[slot],b.world[slot],fraction);
+    if (auto rigid = Half(a.world[slot], b.world[slot], fraction)) return rigid;
+
+    // Both rigs stretch vertically in world space before drawing their rotated
+    // joints. The rows retain orthogonal axes. Transposing just the basis lets
+    // Half blend their rotation and scale while preserving world translation.
+    if (((b.bone_count == 21 && b.model == "wolfos") ||
+         (b.bone_count == 25 && b.model == "stalfos")) &&
+        a.model == b.model && a.bone_count == b.bone_count &&
+        a.skinning == b.skinning && a.bone_ids == b.bone_ids) {
+        if (auto half = Half(TransposeBasis(a.world[slot]), TransposeBasis(b.world[slot]), fraction))
+            return TransposeBasis(*half);
+    }
+    return {};
 }
 inline std::optional<Matrix> SkinBone(const Sample& sample,unsigned slot,const Matrix& world) {
     if(!sample.skeleton_pose || slot>=sample.key.count)return {};

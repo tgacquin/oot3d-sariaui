@@ -409,6 +409,16 @@ int main() {
     assert(HUD::GetEffectiveLayout().heart_spacing==-8);
     UserHUD::SetLayout({},false);assert(HUD::GetEffectiveLayout().heart_spacing==4);
     HUD::SetLayout(baseline,false);
+    auto outlined=baseline;
+    outlined.heart_contours.outline.enabled=true;
+    outlined.heart_contours.double_defense.enabled=true;
+    HUD::SetLayout(outlined,false);
+    assert(HUD::GetEffectiveLayout().heart_contours.double_defense.enabled);
+    offsets.heart_outlines=false;
+    UserHUD::SetLayout(offsets,false);
+    assert(!HUD::GetEffectiveLayout().heart_contours.Enabled());
+    assert(HUD::GetLayout().heart_contours.outline.enabled);
+    HUD::SetLayout(baseline,false);
     offsets.heart_spacing=3;
     offsets.magic_outer_thickness=6.5f;offsets.magic_height=4;offsets.magic_width=1.5f;
     offsets[UserHUD::XButton]={7,-9,20};UserHUD::SetLayout(offsets,false);
@@ -424,6 +434,16 @@ int main() {
     UserHUD::hd_numbers_override=1;assert(HUD::GetEffectiveLayout().hd_numbers);
     assert(HUD::GetEffectiveLayout().reposition_area_titles);
     assert(HUD::GetEffectiveLayout().area_title_y==baseline.area_title_y);
+    UserHUD::dirty=false;
+    for (bool enabled : {true, false, true, false}) {
+        UserHUD::SetHeartOutlines(enabled);
+        assert(UserHUD::GetLayout().heart_outlines == enabled);
+        assert(UserHUD::dirty.exchange(false));
+        assert(UserHUD::GetLayout().heart_spacing == offsets.heart_spacing);
+        UserHUD::SetHeartOutlines(enabled);
+        assert(!UserHUD::dirty.load());
+    }
+    UserHUD::SetLayout(offsets,false);
     // All persistence checks are isolated from the user's installed settings.
     QTemporaryDir temporary;assert(temporary.isValid());
     QSettings config(temporary.filePath("hud.ini"),QSettings::IniFormat);
@@ -434,6 +454,7 @@ int main() {
     assert(authored.reposition_area_titles && authored.area_title_y==-48 && authored.area_title_scale==1);
     auto scaled=UserHUD::GetLayout();scaled.overall_opacity=.5f;scaled.minimap_opacity=.25f;scaled.overall_scale=1.375f;scaled.button_x=12.5f;scaled.button_y=-7.25f;UserHUD::SetLayout(scaled,false);
     scaled.counter_distance_offset=7.5f;
+    scaled.bounce_rupees=true;
     scaled[UserHUD::CounterGroup]={12,-4,20};UserHUD::SetLayout(scaled,false);
     UserHUD::SaveConfig(config);config.sync();
     assert(!config.value("Restorations/area_titles").toBool());
@@ -444,9 +465,10 @@ int main() {
     UserHUD::SetLayout({},false);UserHUD::hd_numbers_override=-1;
     UserHUD::LoadConfig(config);
     const auto restored=UserHUD::GetLayout();
+    assert(restored.bounce_rupees && HUD::GetEffectiveLayout().bounce_rupees);
     assert(restored.overall_scale==1.375f && !config.contains("HUD/overall_scale"));
     assert(restored.overall_opacity==.5f && restored.minimap_opacity==.25f);
-    assert(restored.heart_spacing==3 && restored.counter_distance_offset==7.5f);
+    assert(!restored.heart_outlines && restored.heart_spacing==3 && restored.counter_distance_offset==7.5f);
     assert(!config.contains("HUD/hearts/spacing"));
     assert(restored.button_scale==50 && restored[UserHUD::XButton].x==7);
     assert(Same(restored[UserHUD::CounterGroup],scaled[UserHUD::CounterGroup]));
@@ -467,6 +489,16 @@ int main() {
     auto json=QJsonDocument::fromJson(damaged.readAll()).object();
     damaged.close();
     auto incomplete=json.value("settings").toObject();
+    incomplete.remove("UserHUD/hearts/outlines");
+    incomplete.remove("UserHUD/rupees/bounce_digits");
+    json.insert("settings",incomplete);
+    assert(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    assert(damaged.write(QJsonDocument(json).toJson())>0);
+    damaged.close();
+    QVariantMap legacy_settings;
+    assert(UserHUD::ImportPreset(preset_path,&legacy_settings).isEmpty());
+    assert(legacy_settings.value("UserHUD/hearts/outlines").toBool());
+    assert(!legacy_settings.value("UserHUD/rupees/bounce_digits").toBool());
     incomplete.remove("UserHUD/hd_numbers");
     json.insert("settings",incomplete);
     assert(damaged.open(QIODevice::WriteOnly | QIODevice::Truncate));

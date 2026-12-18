@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "oot3d/release_defaults.h"
+#include "oot3d/user_hud_config.h"
 #include "oot3d/world_map_assets.h"
 #include "oot3d/pause_prompts.h"
 #include "common/file_util.h"
@@ -20,6 +21,35 @@ int main(int argc, char** argv) {
     Check(temporary.isValid());
     const auto root = temporary.path();
     using namespace OOT3D::ReleaseDefaults;
+    // Developer launches share edits in either direction, while the emulator,
+    // randomizer data and second player keep their own local profiles.
+    const auto usa = root + "/user/config";
+    const auto pal = root + "/user-pal/config";
+    Check(Prepare(pal, false));
+    Check(EditorFile(pal + "/", false) == EditorFile(usa, false));
+    Check(EditorFile(pal, true) != EditorFile(usa, true));
+    Check(EditorFile(root + "/user-player2-pal/config", false) ==
+          EditorFile(root + "/user-player2/config", false));
+    Check(EditorFile(root + "/user-player2-pal/config", false) != EditorFile(usa, false));
+    Check(EditorDirectory(root + "/other-pal/config", false) == root + "/other-pal/config");
+    QSettings pal_local(pal + "/oot3d-editor.ini", QSettings::IniFormat);
+    pal_local.setValue("Randomizer/seed", "regional");
+    pal_local.sync();
+    QSettings pal_editor(EditorFile(pal, false), QSettings::IniFormat);
+    Check(!pal_editor.contains("Randomizer/seed"));
+    pal_editor.setValue("HDNumbers/rupees/scale", 1.12f);
+    pal_editor.sync();
+    Check(Prepare(usa, false));
+    QSettings usa_editor(EditorFile(usa, false), QSettings::IniFormat);
+    Check(usa_editor.value("HDNumbers/rupees/scale").toFloat() == 1.12f);
+    usa_editor.setValue("PauseScreen/dungeon_map/y", 33.f);
+    usa_editor.sync();
+    Check(Prepare(pal, false));
+    pal_editor.sync();
+    Check(pal_editor.value("PauseScreen/dungeon_map/y").toFloat() == 33.f);
+    Check(pal_local.value("Randomizer/seed").toString() == "regional");
+    Check(QFile::exists(pal + "/qt-config.ini") && QFile::exists(usa + "/qt-config.ini"));
+
     Check(Prepare(root + "/fresh", false));
     QSettings qt(root + "/fresh/qt-config.ini", QSettings::IniFormat);
     QSettings editor(root + "/fresh/oot3d-editor.ini", QSettings::IniFormat);
@@ -63,11 +93,19 @@ int main(int argc, char** argv) {
         {"FileSelect/0/x", 360.6f, 395.3f}, {"FileSelect/1/x", 360.6f, 395.3f},
         {"FileSelect/0/y", 211.2f, 212.2f}, {"FileSelect/1/y", 224.4f, 224.f},
         {"HUD/overall_scale", .867184042930603f, .944643497467041f},
+        {"HUD/padding/left", -3, -1}, {"HUD/padding/top", -2, -1},
+        {"HUD/a_button/x", -84.3f, -80.3f}, {"HUD/buttons/b/x", 249.8f, 254.2f},
+        {"HUD/buttons/item_y", -109.6f, -111}, {"HUD/buttons/items/x", 1.4f, .6f},
+        {"HUD/buttons/native_counts/x", -3.2f, 1.0920007228851318f},
+        {"HUD/buttons/hd_counts/x", -3.2f, 3.2320003509521484f},
+        {"HUD/dpad/group/x", -23.8f, -17.1f}, {"HUD/rupees/y", 1, 3.7f},
         {"HUD/magic/height", 2.02f, 2.14f},
-        {"HUD/magic/contour_width", 1.09f, 1.18f}, {"HUD/magic/contour_height", 1.09f, 1.18f},
+        {"HUD/magic/contour_width", 1.09f, 1.31f}, {"HUD/magic/contour_height", 1.09f, 1.31f},
         {"HUD/carrots/opacity", .74f, 1.f}, {"HUD/carrots/shadow_opacity", .8f, .4f},
         {"PauseScreen/dungeon_floors/x", 42.4f, 39.f},
     };
+    Check(!player_editor.contains("HUD/buttons/counts/x"));
+    player_editor.setValue("HUD/buttons/counts/x", -3.2f);
     player_editor.setValue(VersionKey, 2);
     for (const auto& change : changes) {
         Check(player_editor.value(change.key).toFloat() == change.authored);
@@ -76,6 +114,7 @@ int main(int argc, char** argv) {
     player_editor.sync();
     Check(Prepare(root + "/player", true));
     player_editor.sync();
+    Check(!player_editor.contains("HUD/buttons/counts/x"));
     for (const auto& change : changes)
         Check(player_editor.value(change.key).toFloat() == change.authored);
     Check(player_editor.value("FileSelect/0/scale").toFloat() == .74f);
@@ -88,7 +127,7 @@ int main(int argc, char** argv) {
     Check(player_editor.value("FileSelect/1/x").toInt() == 370);
     for (const auto& key : player_editor.allKeys()) Check(!key.startsWith("UserHUD/"));
     for (const auto& key : editor.allKeys()) {
-        if (key.startsWith("HUD/") || key.startsWith("HDNumbers/"))
+        if ((key.startsWith("HUD/") || key.startsWith("HDNumbers/")) && key != "HDNumbers/enabled")
             Check(player_editor.value(key)==editor.value(key));
     }
     QSettings player_qt(root + "/player/qt-config.ini",QSettings::IniFormat);
@@ -104,12 +143,146 @@ int main(int argc, char** argv) {
         }
         choices.endGroup();
     }
+    Check(!editor.value("Audio/short_menu_sounds",true).toBool());
+    Check(player_editor.value("Audio/short_menu_sounds").toBool() ==
+          choices.value("presentation/Audio/short_menu_sounds", false).toBool());
+    Check(player_editor.value("HDNumbers/enabled").toBool() ==
+          choices.value("presentation/HDNumbers/enabled", editor.value("HDNumbers/enabled")).toBool());
+    player_editor.setValue("Audio/short_menu_sounds",true);
     player_editor.setValue("Graphics/bloom",!player_editor.value("Graphics/bloom").toBool());
     const bool selected_bloom=player_editor.value("Graphics/bloom").toBool();
     player_editor.sync();
     Check(Prepare(root + "/player",true));
     player_editor.sync();
     Check(player_editor.value("Graphics/bloom").toBool()==selected_bloom);
+    Check(player_editor.value("Audio/short_menu_sounds").toBool());
+
+    // Version 3 shipped in 1.0.0. Versions 7 and 8 were previews.
+    Check(player_editor.value("Graphics/bloom_intensity").toInt() == 50);
+    for (const int version : {3, 7, 8}) {
+        const auto path = root + "/bloom-" + QString::number(version);
+        QSettings profile(EditorFile(path, true), QSettings::IniFormat);
+        for (const bool enabled : {false, true}) {
+            for (const int intensity : {0, 45, 72}) {
+                profile.setValue(VersionKey, version);
+                profile.setValue("Graphics/bloom", enabled);
+                profile.setValue("Graphics/bloom_intensity", intensity);
+                profile.setValue("UserHUD/buttons/group_x", 13);
+                profile.sync();
+                Check(Prepare(path, true));
+                profile.sync();
+                Check(profile.value("Graphics/bloom").toBool() == enabled);
+                Check(profile.value("Graphics/bloom_intensity").toInt() == (version < 8 && intensity == 45 ? 50 : intensity));
+                Check(!profile.contains("UserHUD/buttons/group_x"));
+            }
+        }
+        profile.setValue("Graphics/bloom_intensity", 45);
+        profile.sync();
+        Check(Prepare(path, true));
+        profile.sync();
+        Check(profile.value("Graphics/bloom_intensity").toInt() == 45);
+    }
+
+    // Compare every embedded HUD key on upgrade with a clean player profile.
+    // Include the initial release (3), preview builds and unversioned users.
+    for (int version = 0; version < HUDResetVersion; ++version) {
+        const auto path = root + "/upgrade-" + QString::number(version);
+        QSettings upgraded(path + "/oot3d-editor.ini", QSettings::IniFormat);
+        if (version) upgraded.setValue(VersionKey, version);
+        for (const auto& key : player_editor.allKeys())
+            if (AuthoredHUD(key)) upgraded.setValue(key, -88);
+        const auto offsets = OOT3D::UserHUD::HUDSettings(OOT3D::UserHUD::Layout{}, -1);
+        for (const auto& key : offsets.keys()) upgraded.setValue(key, 9);
+        upgraded.setValue("HUD/obsolete/x", 77);
+        upgraded.setValue("UserHUD/area_title_y", 50);
+        upgraded.setValue("UserHUD/classic_file_select", true);
+        upgraded.setValue("HDText/resolution", 2);
+        upgraded.setValue("HDText/prefer_custom_textures", false);
+        upgraded.setValue("Randomizer/seed", "keep");
+        upgraded.setValue("UserCamera/distance", 1.25);
+        upgraded.setValue("PauseScreen/transition_seconds", .108f);
+        upgraded.sync();
+        Check(Prepare(path, true));
+        upgraded.sync();
+        for (const auto& key : player_editor.allKeys())
+            if (AuthoredHUD(key)) Check(upgraded.value(key) == player_editor.value(key));
+        Check(!upgraded.contains("HUD/obsolete/x"));
+        for (const auto& key : upgraded.allKeys())
+            Check(!key.startsWith("UserHUD/") || key == "UserHUD/classic_file_select");
+        Check(upgraded.value("UserHUD/classic_file_select").toBool());
+        Check(upgraded.value("HDText/resolution").toInt() == 2);
+        Check(!upgraded.value("HDText/prefer_custom_textures").toBool());
+        Check(upgraded.value("Randomizer/seed").toString() == "keep");
+        Check(upgraded.value("UserCamera/distance").toFloat() == 1.25f);
+        if (version < 6) Check(upgraded.value("PauseScreen/transition_seconds").toFloat() ==
+                               player_editor.value("PauseScreen/transition_seconds").toFloat());
+        upgraded.setValue("UserHUD/buttons/group_x", 13);
+        upgraded.setValue("UserHUD/hd_numbers", 0);
+        upgraded.sync();
+        Check(Prepare(path, true));
+        upgraded.sync();
+        Check(upgraded.value("UserHUD/buttons/group_x").toInt() == 13);
+        Check(upgraded.value("UserHUD/hd_numbers").toInt() == 0);
+    }
+
+    // Only the developer editor keeps its custom counter positions on upgrade.
+    for (bool player : {false, true}) {
+        const auto path = root + (player ? "/numbers-player" : "/numbers-editor");
+        Check(Prepare(path, player));
+        QSettings numbers(path + "/oot3d-editor.ini", QSettings::IniFormat);
+        constexpr Change layout[] = {
+            {"HUD/rupees/scale", .84f, .72f}, {"HDNumbers/rupees/scale", 1.28f, 1.24f},
+            {"HDNumbers/rupees/y", -3.2f, -2.f}, {"HUD/rupees/number_gap", 2.6f, 3.2f},
+            {"HDNumbers/ammo/items_screen/scale", 1.38f, 1.24f},
+            {"PauseScreen/dungeon_map/y", 31.8f, 34.8f},
+        };
+        numbers.setValue(VersionKey, 5);
+        numbers.setValue("Graphics/bloom_intensity", 45);
+        for (const auto& change : layout) {
+            Check(numbers.value(change.key).toFloat() == change.authored);
+            numbers.setValue(change.key, change.previous);
+        }
+        numbers.setValue("HDNumbers/rupees/x", 7.f);
+        numbers.setValue("UserHUD/rupees/scale", 9);
+        numbers.sync();
+        Check(Prepare(path, player));
+        numbers.sync();
+        for (const auto& change : layout)
+            Check(numbers.value(change.key).toFloat() == change.authored);
+        Check(numbers.value("HDNumbers/rupees/x").toFloat() == (player ? .4f : 7.f));
+        Check(numbers.value("Graphics/bloom_intensity").toInt() == (player ? 50 : 45));
+        Check(player ? !numbers.contains("UserHUD/rupees/scale") : numbers.value("UserHUD/rupees/scale").toInt() == 9);
+        constexpr Change lettering[] = {
+            {"HDText/border_num", 13, 13}, {"HDText/border_map", 16, 15},
+            {"HDNumbers/rupees/spacing", -2.6f, -1.5f}, {"HDNumbers/timers/spacing", -2.6f, -1.5f},
+            {"HDNumbers/ammo/spacing", -3.1f, -2.5f}, {"HDNumbers/skulltula/spacing", -1.4f, -1.5f},
+            {"HDNumbers/scores/spacing", -1.8f, -1.5f},
+        };
+        numbers.setValue(VersionKey, 3);
+        for (const auto& change : lettering) {
+            Check(numbers.value(change.key).toFloat() == change.authored);
+            numbers.setValue(change.key, change.previous);
+        }
+        numbers.setValue("HDNumbers/spacing", 2.f);
+        numbers.setValue("HDText/border_heading", 4);
+        numbers.sync();
+        Check(Prepare(path, player));
+        numbers.sync();
+        for (const auto& change : lettering)
+            Check(numbers.value(change.key).toFloat() == change.authored);
+        Check(numbers.value("HDNumbers/spacing").toFloat() == (player ? -1.5f : 2.f));
+        Check(numbers.value("HDText/border_heading").toInt() == 4);
+        for (bool custom : {false, true}) {
+            numbers.setValue(VersionKey, 4);
+            numbers.setValue("HDNumbers/ammo/spacing", custom ? -2.f : -1.5f);
+            numbers.setValue("HDText/border_num", custom ? 15 : 12);
+            numbers.sync();
+            Check(Prepare(path, player));
+            numbers.sync();
+            Check(numbers.value("HDNumbers/ammo/spacing").toFloat() == (custom && !player ? -2.f : -2.5f));
+            Check(numbers.value("HDText/border_num").toInt() == (custom ? 15 : 13));
+        }
+    }
 
     // Actual asset loaders must restore authored geometry without local files.
     FileUtil::UpdateUserPath(FileUtil::UserPath::ConfigDir, (root + "/fresh/").toStdString());

@@ -55,7 +55,10 @@ inline void Reset() {requests.store(0);shown.store(true);}
 // Stick-click visibility is immediate for map art and markers alike. Native
 // scene/HUD fades still multiply this value at their existing draw hooks.
 inline float Opacity() {return shown.load()?1.f:0.f;}
-// Keep a recently submitted map alive only for the instrument's exit fade.
+template<class M> bool GameplayPrompt(M& m,U32 play,bool paused) {
+    return !paused && HUDFade::PlayablePrompt(m,play) && !SaveMenu::Active(m) && !Ocarina::State(m);
+}
+// Keep a recently submitted map alive while an instrument or gameplay prompt fades it out.
 // No source material, loading state, or native visibility flag is changed.
 struct InstrumentFade {
     U32 context=0,scene=0,model=0;
@@ -63,15 +66,27 @@ struct InstrumentFade {
     float opacity=1,return_from=0;
     std::optional<std::int64_t> return_started;
     bool initialized=false,hidden=false,retain=false,forced=false,retained_draw=false;
-    void Advance(bool instrument,std::int64_t now) {
+    void Advance(bool hide,std::int64_t now) {
         const float step=initialized?std::clamp(float(now-last)/HUDFade::FadeUs,0.f,1.f):0.f;
-        if(instrument && !hidden)retain=initialized && now>=submitted && now-submitted<100000;
-        if(!instrument)retain=false;
-        hidden=instrument;
-        if(instrument) {
+        if(hide && !hidden)retain=initialized && now>=submitted && now-submitted<100000;
+        if(!hide)retain=false;
+        hidden=hide;
+        if(hide) {
             opacity=std::max(0.f,opacity-step);return_started.reset();
         }
         last=now;initialized=true;
+    }
+    // Return whether there is an outgoing map to draw with this fade.
+    template<class M> bool Update(M& m,U32 play,bool hide,std::int64_t now) {
+        const U32 next_scene=m.Read(play+0x104).value_or(0);
+        const U32 next_model=m.Read(Owner+8).value_or(0);
+        if(context!=play || scene!=next_scene || model!=next_model || now<last ||
+           (initialized && now-last>250000)) *this={};
+        context=play;scene=next_scene;model=next_model;
+        Advance(hide,now);
+        return hidden && retain && opacity>0 && next_model &&
+           m.Read(Owner+0x60)==std::optional<U32>{0} &&
+           m.Read(Action+0x68)==std::optional<U32>{1} && Opacity()>0;
     }
     template<class M,class R> void Handle(M& m,R& r,unsigned site,bool paused,std::int64_t now) {
         if(site==1) {
@@ -98,20 +113,12 @@ struct InstrumentFade {
         r[5]=r[0]; // Displaced MOV at HUD entry.
         retained_draw=false;
         const U32 play=m.Read(HUDFade::UI+0xc).value_or(0);
-        const U32 next_scene=m.Read(play+0x104).value_or(0);
-        const U32 next_model=m.Read(Owner+8).value_or(0);
         if(paused || SaveMenu::Active(m) || !Ocarina::CodeMatches(m) ||
            !TitleScreen::Pointer(play,0x7f28) || r[5]!=play ||
            (m.Read(play+0x100).value_or(0)&0xffff)!=0x0203 ||
            !HUDFade::Zero(m,play+0x5c2c,0xff00) ||
            !HUDFade::Zero(m,play+0x7f10,0xff0000)) {*this={};return;}
-        if(context!=play || scene!=next_scene || model!=next_model || now<last ||
-           (initialized && now-last>250000)) *this={};
-        context=play;scene=next_scene;model=next_model;
-        Advance(Ocarina::State(m)!=0,now);
-        if(hidden && retain && opacity>0 && next_model &&
-           m.Read(Owner+0x60)==std::optional<U32>{0} &&
-           m.Read(Action+0x68)==std::optional<U32>{1} && Opacity()>0) {
+        if(Update(m,play,Ocarina::State(m)!=0 || HUDFade::PlayablePrompt(m,play),now)) {
             // Enter the original draw function with the same caller frame.
             // Its own room-loading gate and model/marker checks still run.
             forced=retained_draw=true;r[14]=0x42b9d8;r[15]=0x441f08;
@@ -240,9 +247,10 @@ template<class M> void Material(M& m,U32 model,U32 alpha,float opacity) {
     if(std::isfinite(native) && native>=0 && native<=1)
         m.Write(alpha,std::bit_cast<U32>(std::min(native,map_alpha)*opacity));
 }
-// Player/entrance arrows share the A-button atlas. Modify their fresh upload,
-// never its source colors or the other six quads (A and localized labels).
-template<class M> bool CopyArrows(M& m,U32 mesh,U32 dst,U32 src,U32 bytes,float opacity) {
+// Player/entrance arrows and the clock share the A-button atlas. Only
+// modify the fresh upload so native colors are intact when the prompt ends.
+template<class M> bool CopyActionColors(M& m,U32 mesh,U32 dst,U32 src,U32 bytes,
+                                        InstrumentFade fade,bool paused,std::int64_t now) {
     if(bytes!=8*64 || !TitleScreen::Pointer(src,bytes) ||
        !TitleScreen::Pointer(dst,bytes) || (src<dst+bytes && dst<src+bytes))return false;
     const U32 model=m.Read(Action+0x20).value_or(0),helper=m.Read(Action+0x18).value_or(0);
@@ -250,9 +258,14 @@ template<class M> bool CopyArrows(M& m,U32 mesh,U32 dst,U32 src,U32 bytes,float 
        m.Read(model)!=std::optional<U32>{0x4ebd60} ||
        m.Read(model+4)!=std::optional<U32>{mesh} ||
        m.Read(helper)!=std::optional<U32>{8} || m.Read(helper+0x18)!=std::optional<U32>{src})return false;
-    opacity*=UserHUD::GetLayout().minimap_opacity;
+    const U32 play=m.Read(HUDFade::UI+0xc).value_or(0);
+    const bool prompt=GameplayPrompt(m,play,paused);
+    // The atlas can upload before HUD entry. Sample the outgoing fade on
+    // a copy so a missing map never leaves arrows behind, even on frame one.
+    if(prompt && !fade.Update(m,play,true,now))fade.opacity=0;
+    const float opacity=Opacity()*fade.opacity*UserHUD::GetLayout().minimap_opacity;
     const float map_alpha=DungeonMarkerOpacity(m);
-    if(opacity==1 && map_alpha==1)return false;
+    if(!prompt && opacity==1 && map_alpha==1)return false;
     std::array<U32,8*16> colors{};
     for(unsigned i=0;i<colors.size();++i) {
         const auto word=m.Read(src+4*i);
@@ -265,6 +278,7 @@ template<class M> bool CopyArrows(M& m,U32 mesh,U32 dst,U32 src,U32 bytes,float 
         if(!std::isfinite(native) || native<0 || native>1)return false;
         colors[i]=std::bit_cast<U32>(std::min(native,map_alpha)*opacity);
     }
+    if(prompt)for(unsigned v=0;v<4;++v)colors[5*16+v*4+3]=0;
     for(unsigned i=0;i<colors.size();++i)m.Write(dst+4*i,colors[i]);
     return true;
 }

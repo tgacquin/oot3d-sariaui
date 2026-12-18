@@ -39,6 +39,7 @@
 #include "oot3d/game_control_options.h"
 #include "oot3d/ocarina.h"
 #include "oot3d/menu_cursor_draw.h"
+#include "oot3d/world_map_navigation.h"
 #include "oot3d/pause_header.h"
 #include "oot3d/heap_diagnostics.h"
 #include "oot3d/graphics_memory.h"
@@ -59,6 +60,9 @@
 #include "oot3d/item_use_input.h"
 #include "oot3d/interpolation.h"
 #include "oot3d/interpolation_pose_hooks.h"
+#ifdef OOT3D_DEV_MOVEMENT
+#include "oot3d/dev_movement.h"
+#endif
 #include "oot3d/qol_hooks.h"
 #include "oot3d/arrow_cycle.h"
 #include "oot3d/sun_readback_hooks.h"
@@ -197,12 +201,13 @@ static_assert([] {
         {ScreenModels::FirstSVC,ScreenModels::Sites.size()},
         {OrbitCamera::FirstSVC,2},
         {PauseMenu::FirstSVC,PauseMenu::Sites.size()},
+        {WorldMapNavigation::SVC,1},
         {PauseHeader::FirstSVC,PauseHeader::LastSVC-PauseHeader::FirstSVC+1},
         {PauseDescription::FirstSVC,PauseDescription::Sites.size()},
         {FileSelect::FirstSVC,FileSelect::Sites.size()},
         {DPad::FirstSVC,DPad::AcceptedSVC-DPad::FirstSVC+1},
         {MinimapControl::FirstSVC,1},
-        {Music::SVC,1},
+        {Music::SVC,Music::DirectOpenSVC-Music::SVC+1},
         {PauseFramerate::FirstSVC,PauseFramerate::Sites.size()},
         {Ocarina::FirstSVC,Ocarina::Sites.size()},
         {PauseFramerate::SaveFirstSVC,PauseFramerate::SaveSites.size()},
@@ -212,6 +217,9 @@ static_assert([] {
         {Interpolation::Pose::SVC,1},
         {Interpolation::Pose::FishingFoliage::FirstSVC,Interpolation::Pose::FishingFoliage::Sites.size()},
         {Interpolation::RefreshSVC,1},
+#ifdef OOT3D_DEV_MOVEMENT
+        {DevMovement::SVC, 1},
+#endif
         {QOL::FirstSVC,QOL::Sites.size()},
         {ArrowCycle::SVC,1},
         {FirstPersonAim::FirstSVC,FirstPersonAim::Sites.size()},
@@ -538,6 +546,14 @@ public:
     std::optional<std::uint32_t> MemoryReadCode(VAddr vaddr) override {
         const auto instruction=memory.Read32OrNullopt(vaddr);
 #ifdef ENABLE_OOT3D_PRESENTATION
+#ifdef OOT3D_DEV_MOVEMENT
+        if (instruction && OOT3D::DevMovement::Instruction(vaddr, *instruction) != *instruction) {
+            const auto process = parent.system.Kernel().GetCurrentProcess();
+            if (process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
+                memory.Read32OrNullopt(vaddr + 4) == OOT3D::DevMovement::SpeedStore.following)
+                return OOT3D::DevMovement::Instruction(vaddr, *instruction);
+        }
+#endif
         if (instruction && OOT3D::FrameLights::Instruction(vaddr, *instruction) != *instruction) {
             const auto process = parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {
@@ -697,6 +713,12 @@ public:
                OOT3D::PauseDescription::CodeMatches(code))
                 return OOT3D::PauseDescription::Instruction(vaddr,*instruction);
         }
+        if(vaddr==OOT3D::WorldMapNavigation::Lookup.pc && instruction==OOT3D::WorldMapNavigation::Lookup.instruction) {
+            const auto process=parent.system.Kernel().GetCurrentProcess();
+            OotMappedMemory guest{memory,process.get()};
+            if(process && process->codeset && OOT3D::Region::Supported(process->codeset->program_id) &&
+               OOT3D::WorldMapNavigation::CodeMatches(guest))return 0xef000000|OOT3D::WorldMapNavigation::SVC;
+        }
         if(instruction && OOT3D::PauseHeader::Instruction(vaddr,*instruction)!=*instruction) {
             struct CodeMemory { Memory::MemorySystem& memory;
                 std::optional<u32> Read(u32 at) {return memory.Read32OrNullopt(at);}
@@ -768,7 +790,7 @@ public:
         if(instruction&&OOT3D::Music::Instruction(vaddr,*instruction)!=*instruction) {
             const auto process=parent.system.Kernel().GetCurrentProcess();
             struct CodeMemory {Memory::MemorySystem& memory;std::optional<u32> Read(u32 at){return memory.Read32OrNullopt(at);}} code{memory};
-            if(process&&process->codeset&&OOT3D::Region::Supported(process->codeset->program_id)&&OOT3D::Music::CodeMatches(code))
+            if(process&&process->codeset&&OOT3D::Region::Supported(process->codeset->program_id)&&OOT3D::Music::CodeMatches(code,vaddr))
                 return OOT3D::Music::Instruction(vaddr,*instruction);
         }
         if(instruction && OOT3D::Rumble::Instruction(vaddr,*instruction)!=*instruction) {
@@ -1791,6 +1813,13 @@ public:
                 parent.system.CoreTiming().GetGlobalTimeUs().count());
             return;
         }
+        if(swi==OOT3D::WorldMapNavigation::SVC) {
+            OotMappedMemory guest{memory,parent.system.Kernel().GetCurrentProcess().get()};
+            OOT3D::WorldMapNavigation::Navigate(guest,parent.jit->Regs(),
+                Settings::values.render_3d.GetValue()==Settings::StereoRenderOption::Off &&
+                !Settings::values.upright_screen.GetValue());
+            return;
+        }
         if(swi>=OOT3D::PauseHeader::FirstSVC &&
            swi<=OOT3D::PauseHeader::LastSVC) {
             OotMappedMemory guest{memory,parent.system.Kernel().GetCurrentProcess().get()};
@@ -1907,7 +1936,8 @@ public:
                     }))return;
                 if(oot_dungeon_sides.NativeDraw(guest,regs,supported && oot_pause.drawing))return;
                 oot_header.NativeDraw(guest,regs,supported);
-                if(supported && oot_pause.drawing && OOT3D::SaveMenu::BackdropActive(guest) &&
+                if(supported && oot_pause.drawing &&
+                   (OOT3D::SaveMenu::BackdropActive(guest) || OOT3D::PauseMenu::UnavailableMap(guest)) &&
                    guest.Read(OOT3D::PauseMenu::UI+0x10)==std::optional<u32>{regs[0]})
                     regs[15]=regs[14];
                 if(supported && OOT3D::PauseMenu::Active(guest) &&
@@ -2027,11 +2057,12 @@ public:
             }
             if(site==9 && supported) {
                 auto& regs=parent.jit->Regs();
-                const float opacity=OOT3D::MinimapControl::Opacity();
-                if(OOT3D::MinimapControl::CopyArrows(guest,regs[4],regs[0],regs[8],regs[7],opacity))
+                if(OOT3D::MinimapControl::CopyActionColors(guest,regs[4],regs[0],regs[8],regs[7],
+                    oot_hud_routing.minimap_fade,OOT3D::PauseMenu::Active(guest),
+                    parent.system.CoreTiming().GetGlobalTimeUs().count()))
                     regs[15]=0x2f99f0; // Same native tail-copy return as the slot tint.
             }
-            if(draw_map) {
+            if(draw_map && !OOT3D::PauseMenu::UnavailableMap(guest)) {
                 if(!map_extension_resuming && !map_shadow_resuming && !oot_world_map.replaced) {
                     oot_map_extension.Begin(guest,parent.jit->Regs(),OOT3D::PauseMenu::Sites[1].pc);
                     if(oot_map_extension.Pending())return;
@@ -2138,7 +2169,8 @@ public:
             } guest{memory};
             const u32 view=parent.jit->Regs()[4];
             const bool gameplay_lens=OOT3D::OrbitCamera::GameplayLens(guest,view) ||
-                oot_orbit.DoorStartLens(guest,view) || oot_orbit.SaveQuitLens(guest,view);
+                oot_orbit.MazeEntryLens(guest,view) || oot_orbit.DoorStartLens(guest,view) ||
+                oot_orbit.SaveQuitLens(guest,view);
             const float lens=gameplay_lens?oot_orbit.GameplayFov(guest,view):
                 std::bit_cast<float>(parent.jit->ExtRegs()[16]);
             oot_orbit.RememberSaveView(guest,view,lens);
@@ -2335,7 +2367,23 @@ public:
                     const auto rgb=Pica::Texture::SampleETC1Subtile(bits,x,y);
                     return std::array{rgb.r(),rgb.g(),rgb.b()};
                 });
-                if(guest.Read(OOT3D::PauseMenu::UI+0x10)==std::optional<u32>{regs[0]}) {
+                if(OOT3D::PauseMenu::UnavailableMap(guest)) {
+                    const auto widget=guest.Read(0x506cb0+0x24).value_or(0);
+                    if(guest.Read(widget+8)==regs[0] && guest.Read(widget+0x428)==8) {
+                        const auto mesh=guest.Read(regs[0]+4).value_or(0);
+                        const auto slot=guest.Read(mesh+0x124).value_or(2);
+                        if(slot<2) {
+                            const auto live=guest.Read(mesh+0x1a0+4*slot).value_or(0);
+                            if(const auto b=OOT3D::PauseShadow::Bounds(guest,live,4,regs[0])) {
+                                const auto box=OOT3D::PauseShadow::ToTop(*b,{});
+                                // Ink center in the 160x32 icon_item_menu00 atlas cell.
+                                pose.x=200-std::lerp(box.left,box.right,81.f/160);
+                                pose.y=OOT3D::PausePrompts::MapNavigationCenterY()-
+                                    std::lerp(box.top,box.bottom,16.5f/32);
+                            }
+                        }
+                    }
+                } else if(guest.Read(OOT3D::PauseMenu::UI+0x10)==std::optional<u32>{regs[0]}) {
                     pose=oot_pause.BackgroundPose(guest,OOT3D::PauseMenu::GetLayout());
                 }
                 OOT3D::ScreenModels::Apply(guest,regs[1],regs[0],
@@ -2401,6 +2449,11 @@ public:
             } guest{memory};
             OOT3D::ItemUse::input.Handle(guest,parent.jit->Regs(),swi-OOT3D::ItemUse::FirstSVC,
                 parent.system.CoreTiming().GetGlobalTimeUs().count());
+            return;
+        }
+        if(swi>=OOT3D::Music::OpenSVC && swi<=OOT3D::Music::DirectOpenSVC) {
+            auto& regs=parent.jit->Regs();
+            regs[0]=OOT3D::Music::WindowCue(swi,regs[14]);
             return;
         }
         if(swi==OOT3D::Music::SVC) {
@@ -2479,8 +2532,11 @@ public:
             const unsigned step=swi-Aim::FirstSVC;
             const bool live=OOT3D::OrbitCamera::input_allowed && !OOT3D::visible;
             if(step==Aim::PitchInput || step==Aim::YawInput)
-                parent.jit->ExtRegs()[0]=Aim::ReadAimAxis(step,parent.jit->Regs()[0],live,
-                    [&](u32 address){return memory.Read32(address);});
+                parent.jit->ExtRegs()[0]=oot_first_person_aim.ReadAxis(step,parent.jit->Regs()[0],live,
+                    [&](u32 address){return memory.Read32(address);},[] {
+                        namespace Orbit=OOT3D::OrbitCamera;
+                        return Orbit::Stick(Orbit::stick_x.load(),Orbit::stick_y.load());
+                    });
             else oot_first_person_aim.Apply(step,parent.jit->Regs(),
                 parent.system.CoreTiming().GetGlobalTimeUs().count(),live);
             return;
@@ -2495,6 +2551,14 @@ public:
                 parent.system.CoreTiming().GetGlobalTimeUs().count());
             parent.jit->SetCpsr(flags);parent.jit->SetFpscr(fpflags);return;
         }
+#ifdef OOT3D_DEV_MOVEMENT
+        if (swi == OOT3D::DevMovement::SVC) {
+            OotMappedMemory guest{memory, nullptr};
+            OOT3D::DevMovement::StoreSpeed(guest, parent.jit->Regs()[4], parent.jit->ExtRegs()[0],
+                                          OOT3D::OrbitCamera::input_allowed && !OOT3D::visible);
+            return;
+        }
+#endif
         if(swi>=OOT3D::QOL::FirstSVC && swi<OOT3D::QOL::FirstSVC+OOT3D::QOL::Sites.size()) {
             struct GuestMemory {Memory::MemorySystem& memory;
                 std::optional<u32> Read(u32 a){return memory.Read32OrNullopt(a);}

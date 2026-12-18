@@ -85,7 +85,7 @@ template<class M> HUDButtons::Button SpecialBButton(M& memory) {
 // USA Rev 1. Each site follows regeneration of the upload vertices from the
 // native geometry plus animation offsets. Never modify the source geometry:
 // hidden/animated elements and Reset must not accumulate our transforms.
-constexpr std::array<TitleScreen::Site, 9> Sites{{
+constexpr std::array<TitleScreen::Site, 14> Sites{{
     {0x42dda8, 0xe5940004, 0xe5900010},
     {0x42b860, 0xe5940018, 0xe5900010},
     {0x2fc968, 0xe5940008, 0xe5900010},
@@ -95,6 +95,11 @@ constexpr std::array<TitleScreen::Site, 9> Sites{{
     {0x2fea98, 0xe5900214, 0xe5901000}, // Queue model draw begins.
     {0x2feaa8, 0xe5960014, 0xe2844001}, // Queue model draw returns.
     {0x3fba04, 0xe28d102c, 0xed8d0a12}, // Fresh material color, before uniform upload.
+    {0x2fcb50, 0xe1a08006, 0xe3a07001}, // Digit formatter copies balance for the visibility comparison.
+    {0x42f2bc, 0xe5952054, 0xe1d014f8}, // Main HUD checks whether its rupee artwork needs refreshing.
+    {0x42bbf8, 0xe5d60f38, 0xe3500000}, // A button, targeting hint and Shard of Agony.
+    {0x42bd34, 0xe5d60f38, 0xe59f41bc}, // Timer digits.
+    {0x42bdf8, 0xe5d60f38, 0xe3500000}, // Special B button and ammo.
 }};
 inline U32 Instruction(U32 pc, U32 word) {
     for (unsigned i = 0; i < Sites.size(); ++i)
@@ -194,7 +199,38 @@ template<class M> bool QueueTop(M& memory, U32 model) {
     memory.Write(count_address, *count + 1);
     return true;
 }
+struct RupeeBounce {
+    static constexpr std::int64_t Duration=78000;
+    std::array<std::int64_t,3> ends{};
+    std::int64_t last_time=0;
+    U32 owner=0, balance=0;
+    unsigned epoch=0;
+
+    std::array<float,4> Update(U32 counter,U32 amount,std::int64_t now,unsigned generation) {
+        std::array<float,4> lift{};
+        if(owner!=counter || epoch!=generation || amount<balance || now<last_time || now-last_time>500000) {
+            ends={};
+        } else {
+            unsigned place=1;
+            for(unsigned q=0;q<ends.size();++q,place*=10) {
+                auto& end=ends[q];
+                if(amount/place%10!=balance/place%10) {
+                    if(end<=now)end=now+Duration;
+                    else if(end-now<=Duration)end+=Duration; // Queue at most one further bounce.
+                }
+                if(end>now) {
+                    const float phase=float((end-now)%Duration)/Duration;
+                    lift[q]=4.f*phase*(1.f-phase);
+                }
+            }
+        }
+        owner=counter;balance=amount;last_time=now;epoch=generation;
+        return lift;
+    }
+};
+
 struct RoutingState {
+    RupeeBounce rupee_bounce;
     bool preparing_counter = false, counter_ready = false;
     bool preparing_keys = false, keys_ready = false;
     unsigned counter_stage = 0;
@@ -248,52 +284,109 @@ template<class M> void Quads(M& memory, U32 helper, unsigned first, unsigned cou
         }
     }
 }
+// num_all00 stores 12px digit cells in a 256px sheet. The red bank starts
+// at x=128. Allow half-texel insets and ignore collapsed leading cells.
+inline bool IsOneCell(float u0,float u1) {
+    const float left=std::min(u0,u1)*256, right=std::max(u0,u1)*256;
+    const float x=left>=128?140.f:12.f;
+    return std::abs(left-x)<=1 && std::abs(right-(x+12))<=1;
+}
+inline bool UseOneTracking() {
+    return !(HDText::prefer_pack && HDFont::CustomNumberAtlas(HDFont::NumberAtlas::HUD));
+}
+template<class M> unsigned OneMask(M& m,U32 helper,unsigned count) {
+    if(count<2 || count>8 || !UseOneTracking())return 0;
+    const U32 uv=m.Read(helper+0x14).value_or(0);
+    if(!Pointer(uv,count*32))return 0;
+    unsigned mask=0;
+    for(unsigned q=0;q<count;++q) {
+        const auto a=m.Read(uv+q*32), b=m.Read(uv+q*32+8);
+        if(!a || !b)return 0;
+        if(IsOneCell(std::bit_cast<float>(*a),std::bit_cast<float>(*b)))mask|=1u<<q;
+    }
+    return mask;
+}
+// Each visible 1 takes 0.75px out of the run. Share that reduction between
+// its neighbors, or put it all on the inside for the first and last digit.
+struct OneTracking {
+    float left=INFINITY, right=-INFINITY;
+    std::array<float,8> ones{};
+    unsigned count=0;
+    void Add(float x,bool one) {
+        left=std::min(left,x);
+        right=std::max(right,x);
+        if(one)ones[count++]=x;
+    }
+    float Offset(float x,bool align_right=false,bool center=false) const {
+        if(!count || left>=right)return 0;
+        float before=0;
+        for(unsigned i=0;i<count;++i) {
+            if(ones[i]<x)before+=1;
+            else if(ones[i]==x && x!=left)before+=x==right?1.f:.5f;
+        }
+        const float anchor=center?count*.5f:align_right?float(count):0.f;
+        return .75f*(anchor-before);
+    }
+};
 // Both rows use the same digit cells and text origin, one pixel above the icon pivot.
-template<class M> void CounterNumberLayout(M& memory,U32 helper,const Layout& layout,Element row) {
+template<class M> void CounterNumberLayout(M& memory,U32 helper,const Layout& layout,Element row,
+                                           std::array<float,4> lift={}) {
     const auto group=layout[row];
     const auto style=RupeeDigits(layout);
     const auto text=style.text;
     if(!Valid(group) || !Valid(text) || !std::isfinite(style.gap) || std::abs(style.gap)>100 ||
        !std::isfinite(style.spacing) || style.spacing< -8 || style.spacing>24)return;
-    if(style.gap==0 && text.x==0 && text.y==0 && text.scale==1 && style.spacing==0)return;
     const auto count=memory.Read(helper);
+    if(!count || !*count || *count>4)return;
+    const unsigned ones=layout.hd_numbers && layout.hd_rupee_numbers?OneMask(memory,helper,*count):0;
+    if(!ones && style.gap==0 && text.x==0 && text.y==0 && text.scale==1 && style.spacing==0 &&
+       lift==std::array<float,4>{})return;
     const U32 vertices=memory.Read(helper+0x10).value_or(0);
-    if(!count || !*count || *count>4 || !Pointer(vertices,*count*48))return;
+    if(!Pointer(vertices,*count*48))return;
     const auto pose=TopPose(group,row);
     const float ax=2+18*group.scale+pose.x;
     const float ay=(row==Keys?151.f:111.f)-group.scale+pose.y;
+    OneTracking tracking;
+    std::array<std::array<float,12>,4> cells{};
     for(unsigned q=0;q<*count;++q) {
-        std::array<float,12> v;
-        if(!TitleScreen::ReadFloats(memory,vertices+q*48,v) || v[0]==v[3] || v[1]==v[7])continue;
+        auto& v=cells[q];
+        if(!TitleScreen::ReadFloats(memory,vertices+q*48,v))return;
+        if(v[0]!=v[3] && v[1]!=v[7])tracking.Add(v[0],ones & (1u<<q));
+    }
+    for(unsigned q=0;q<*count;++q) {
+        const auto& v=cells[q];
+        if(v[0]==v[3] || v[1]==v[7])continue;
         // Key uploads can include parked leading cells. Use the visible column
         // position so a one-digit key count receives no extra tracking.
         const unsigned column=row==Keys
             ? unsigned(std::clamp(std::round((v[0]-ax)/(10*group.scale)),0.f,float(*count-1)))
             : *count-q-1;
-        const float dx=group.scale*style.OffsetX(column);
+        const float dx=group.scale*(style.OffsetX(column)+text.scale*tracking.Offset(v[0]));
         for(unsigned i=0;i<12;i+=3) {
             memory.Write(vertices+q*48+i*4,std::bit_cast<U32>(ax+(v[i]-ax)*text.scale+dx));
-            memory.Write(vertices+q*48+(i+1)*4,std::bit_cast<U32>(ay+(v[i+1]-ay)*text.scale+group.scale*text.y));
+            memory.Write(vertices+q*48+(i+1)*4,std::bit_cast<U32>(ay+(v[i+1]-ay)*text.scale+group.scale*(text.y-text.scale*lift[q])));
         }
     }
 }
 // Local HD-only placement; source geometry is regenerated each frame.
 inline void NumberPositions(std::span<float> positions,const Pose& p,float spacing,bool right=false,
-                            std::optional<float> center_x=std::nullopt) {
+                            std::optional<float> center_x=std::nullopt,unsigned ones=0) {
     const unsigned count=positions.size()/12;
     if(!count || count>8 || positions.size()!=count*12 || !Valid(p) ||
        !std::isfinite(spacing) || spacing< -8 || spacing>24)return;
     if(center_x && !std::isfinite(*center_x))return;
-    if(!center_x && p.x==0 && p.y==0 && p.scale==1 && spacing==0)return;
+    if(!ones && !center_x && p.x==0 && p.y==0 && p.scale==1 && spacing==0)return;
     std::array<float,96> source{};
     std::copy(positions.begin(),positions.end(),source.begin());
     std::array<bool,8> visible{};
+    OneTracking tracking;
     float left=INFINITY,top=INFINITY,end=-INFINITY,bottom=-INFINITY;
     for(unsigned q=0;q<count;++q) {
         const float* v=source.data()+q*12;
         for(unsigned i=0;i<12;++i)if(!std::isfinite(v[i]))return;
         visible[q]=v[3]>v[0] && v[7]>v[1];
         if(!visible[q])continue;
+        tracking.Add(v[0],ones & (1u<<q));
         left=std::min(left,v[0]);top=std::min(top,v[1]);end=std::max(end,v[3]);bottom=std::max(bottom,v[7]);
     }
     if(!std::isfinite(left))return;
@@ -304,14 +397,15 @@ inline void NumberPositions(std::span<float> positions,const Pose& p,float spaci
         for(unsigned other=0;other<count;++other)if(visible[other])
             rank+=right?-(source[other*12]>source[q*12]+.01f):(source[other*12]<source[q*12]-.01f);
         const float centered_rank=center_x?rank+(right?1.f:-1.f)*(digits-1)*.5f:rank;
+        const float dx=centered_rank*spacing+tracking.Offset(source[q*12],right,center_x.has_value());
         for(unsigned i=0;i<12;i+=3) {
-            positions[q*12+i]=center_x.value_or(ax)+(source[q*12+i]-ax+centered_rank*spacing)*p.scale+p.x;
+            positions[q*12+i]=center_x.value_or(ax)+(source[q*12+i]-ax+dx)*p.scale+p.x;
             positions[q*12+i+1]=ay+(source[q*12+i+1]-ay)*p.scale+p.y;
         }
     }
 }
 template<class M> void NumberLayout(M& m,U32 helper,const Pose& p,float spacing,bool right=false,
-                                   std::optional<float> center_x=std::nullopt) {
+                                   std::optional<float> center_x=std::nullopt,bool proportional=false) {
     const unsigned count=m.Read(helper).value_or(0);
     const U32 vertices=m.Read(helper+0x10).value_or(0);
     if(!count || count>8 || !Pointer(vertices,count*48))return;
@@ -327,7 +421,7 @@ template<class M> void NumberLayout(M& m,U32 helper,const Pose& p,float spacing,
         hidden[q]=positions[q*12]>=400 || positions[q*12+1]>=240;
         if(hidden[q])positions[q*12+3]=positions[q*12];
     }
-    NumberPositions(active,p,spacing,right,center_x);
+    NumberPositions(active,p,spacing,right,center_x,proportional?OneMask(m,helper,count):0);
     for(unsigned q=0;q<count;++q)if(!hidden[q])for(unsigned i=0;i<12;i+=3) {
         m.Write(vertices+q*48+i*4,std::bit_cast<U32>(positions[q*12+i]));
         m.Write(vertices+q*48+(i+1)*4,std::bit_cast<U32>(positions[q*12+i+1]));
@@ -406,9 +500,54 @@ template<class M> bool LoadingRect(M& memory, U32 controller, U32 rect, const Po
     }
     return true;
 }
+// 42f2d8 extracts the wallet tier from bits 12–13 of the save upgrade word.
+template<class M> U32 RupeeVisibilityMinimum(M& memory,const Layout& layout) {
+    if(!layout.rupee_leading_zeros)return 0;
+    const auto upgrades=memory.Read(0x587958+0xb8);
+    if(!upgrades)return 0;
+    return (*upgrades & 0x3000) ? 100 : 10;
+}
+
+// The formatter parks suppressed columns at +400 X via 2f9430. Check those
+// source offsets so toggling, upgrading or loading a state refreshes a static balance.
+template<class M> bool RupeePaddingNeedsRefresh(M& memory,U32 balance,U32 minimum) {
+    if(balance>=100)return false;
+    const U32 controller=memory.Read(Main+0x1c).value_or(0);
+    if(!Pointer(controller,0x14))return false;
+    const U32 helper=memory.Read(controller+8).value_or(0);
+    if(!Pointer(helper,0x20))return false;
+    const U32 count=memory.Read(helper).value_or(0),offsets=memory.Read(helper+0x1c).value_or(0);
+    if(count<2 || count>4 || !Pointer(offsets,count*8))return false;
+    for(U32 column=1,place=10;column<count && place<=100;++column,place*=10) {
+        const auto x=memory.Read(offsets+column*8);
+        const bool visible=std::max(balance,minimum)>=place;
+        if(x && *x==std::bit_cast<U32>(visible?400.f:0.f))return true;
+    }
+    return false;
+}
 template<class M, class R> void Handle(M& memory, R& regs, unsigned site, const Layout& layout,
                                       RoutingState& routing, bool paused = false,
                                       std::int64_t now_us = 0, bool boss_battle = false) {
+    if(site>=11 && site<=13) {
+        // Only the HUD draw sees an empty textbox. Leave the earlier map
+        // gate, message updates and input restrictions entirely native.
+        regs[0]=memory.Read(regs[6]+0xf38).value_or(0)&255;
+        if(regs[0] && regs[6]==HUDFade::Message &&
+           MinimapControl::GameplayPrompt(memory,regs[5],paused))regs[0]=0;
+        return;
+    }
+    if(site==9) {
+        regs[8]=regs[6]; // R6 supplies the actual glyphs; R8 controls leading-column visibility.
+        if(layout.rupee_leading_zeros && regs[4] && memory.Read(Main+0x1c)==regs[4])
+            regs[8]=std::max(U32(regs[6]),RupeeVisibilityMinimum(memory,layout));
+        return;
+    }
+    if(site==10) {
+        regs[2]=memory.Read(regs[5]+0x54).value_or(0);
+        if(regs[5]==Main && RupeePaddingNeedsRefresh(memory,regs[2],RupeeVisibilityMinimum(memory,layout)))
+            regs[2]=0x80000000u; // Always differs from the following signed halfword load.
+        return;
+    }
     if(site==6) {
         regs[0]=memory.Read(regs[0]+0x214).value_or(0); // Displaced LDR.
         routing.drawing_top_model=regs[6]==HUDFade::Queue+5*4 &&
@@ -464,11 +603,15 @@ template<class M, class R> void Handle(M& memory, R& regs, unsigned site, const 
         const bool timer_draw=Pointer(timer,0x14) && memory.Read(timer+0x10)==std::optional<U32>{owner};
         // 41e23c draws the timer directly through 2fc950, outside QueueTop.
         // Observe its actual material submission, which covers direct draws too.
-        if(timer_draw)
-            if(auto mesh=Mesh(memory,memory.Read(timer+8).value_or(0),true))PublishTimerMesh(*mesh);
+        if(timer_draw) {
+            auto mesh=SubmittedNumberMesh(memory,owner);
+            if(!mesh)mesh=Mesh(memory,memory.Read(timer+8).value_or(0),true);
+            if(mesh)PublishTimerMesh(*mesh);
+        }
         if(timer_draw && HUDFade::CodeMatches(memory)) {
-            const float envelope=routing.hud_return.hidden?0.f:
-                routing.hud_return.returning?routing.hud_return.opacity:1.f;
+            const U32 play=memory.Read(HUDFade::UI+0xc).value_or(0);
+            const bool hide=routing.hud_return.hidden || MinimapControl::GameplayPrompt(memory,play,paused);
+            const float envelope=hide?0.f:routing.hud_return.returning?routing.hud_return.opacity:1.f;
             memory.Write(regs[13]+0x38,std::bit_cast<U32>(routing.fade.action_opacity*envelope));
         }
         // A and the native accessory models bypass the routed HUD pass. Scale
@@ -504,6 +647,7 @@ template<class M, class R> void Handle(M& memory, R& regs, unsigned site, const 
         // resumes here; advance the stage so neither refresh can repeat.
         const unsigned state=memory.Read(Main+0x34).value_or(0);
         const bool visible=state!=0 && state!=0x17;
+        if(!layout.bounce_rupees || paused || !visible)routing.rupee_bounce={};
         if(routing.preparing_counter) {
             routing.preparing_counter=false;routing.counter_ready=true;routing.counter_stage=1;
         }
@@ -661,15 +805,15 @@ template<class M, class R> void Handle(M& memory, R& regs, unsigned site, const 
             // Native three-digit field starts at 112 (46734c/2fcc88), but
             // parks unused leading digits. Center only the visible run on
             // the token's x=128 before the shared gear-page transformations.
-            NumberLayout(memory,*helper,layout.hd_skulltula_text,layout.hd_skulltula_spacing,true,128.f);
+            NumberLayout(memory,*helper,layout.hd_skulltula_text,layout.hd_skulltula_spacing,true,128.f,true);
         else
             NumberLayout(memory,*helper,Pose{},0,true,128.f);
     } else if(site==2 && memory.Read(Action+0x30)==std::optional<U32>{regs[4]}) {
         if(layout.hd_numbers && layout.hd_score_numbers)
-            NumberLayout(memory,*helper,layout.hd_score_text,layout.hd_score_spacing);
+            NumberLayout(memory,*helper,layout.hd_score_text,layout.hd_score_spacing,false,std::nullopt,true);
     } else if(site==2 && FindAmmoCounter(memory,[&](U32 c){return c==regs[4];},&pause_ammo,&b_ammo)) {
         if(layout.hd_numbers && layout.hd_ammo_numbers)
-            NumberLayout(memory,*helper,pause_ammo?layout.hd_pause_ammo_text:layout.hd_ammo_text,layout.hd_ammo_spacing,true);
+            NumberLayout(memory,*helper,pause_ammo?layout.hd_pause_ammo_text:layout.hd_ammo_text,layout.hd_ammo_spacing,true,std::nullopt,true);
         if(b_ammo && UsesBLayout(memory)) {
             const auto p=HUDButtons::GetEffectiveLayout().b_ammo;
             NumberLayout(memory,*helper,{p.x,p.y,p.scale},0,true);
@@ -682,7 +826,16 @@ template<class M, class R> void Handle(M& memory, R& regs, unsigned site, const 
         const auto count = memory.Read(*helper);
         if (count && *count <= 4) {
             Quads(memory, *helper, 0, *count, TopPose(layout[key?Keys:Rupees], key?Keys:Rupees), 2, key?151:111, 320);
-            CounterNumberLayout(memory,*helper,layout,key?Keys:Rupees);
+            std::array<float,4> lift{};
+            if(!key) {
+                if(layout.bounce_rupees && !paused) {
+                    const auto amount=memory.Read(Main+0x54);
+                    if(amount && *amount<=999)
+                        lift=routing.rupee_bounce.Update(regs[4],*amount,now_us,Interpolation::generation.load());
+                    else routing.rupee_bounce={};
+                } else routing.rupee_bounce={};
+            }
+            CounterNumberLayout(memory,*helper,layout,key?Keys:Rupees,lift);
         }
     }
 }

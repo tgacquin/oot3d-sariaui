@@ -6,6 +6,7 @@
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "common/cityhash.h"
 #include "oot3d/hd_rupee_font.h"
+#include "oot3d/world_map_pack.h"
 #endif
 #include "common/file_util.h"
 #include "common/literals.h"
@@ -109,6 +110,68 @@ void CustomTexManager::PrefetchAtlas(Material& material) {
         workers->QueueWork([this,&material] {material.LoadFromDisk(flip_png_files);});
 }
 
+void CustomTexManager::SetCloudAtlas(std::shared_ptr<OOT3D::WorldMap::Pack::CloudAtlas> atlas) {
+    cloud_atlas = std::move(atlas);
+    cloud_decode_queued = false;
+    RefreshCloudAtlas(Settings::values.custom_textures.GetValue());
+}
+
+void CustomTexManager::RefreshCloudAtlas(bool enabled) {
+    namespace Pack = OOT3D::WorldMap::Pack;
+    Pack::clouds.store(enabled ? cloud_atlas : nullptr);
+    if (!enabled || !cloud_atlas || !textures_loaded || cloud_decode_queued)
+        return;
+    auto* material = FindAtlas(cloud_atlas->hashes);
+    if (!material)
+        return;
+    cloud_decode_queued = true;
+    auto expected = DecodeState::None;
+    material->state.compare_exchange_strong(expected, DecodeState::Pending);
+    workers->QueueWork([atlas = cloud_atlas, material, flip = flip_png_files] {
+        material->LoadFromDisk(flip);
+        const auto* color = material->Map(MapType::Color);
+        if (!material->IsDecoded() || color->format != CustomPixelFormat::RGBA8 ||
+            !color->width || !color->height || color->data.size() / 4 < u64(color->width) * color->height)
+            return;
+        auto image = std::make_shared<Pack::CloudImage>();
+        image->width = color->width;
+        image->height = color->height;
+        image->pixels.resize(std::size_t(image->width) * image->height);
+        // The decoded material is in GPU row order, with V=0 in the first row.
+        for (unsigned y = 0; y < image->height; ++y) {
+            std::memcpy(image->pixels.data() + std::size_t(y) * image->width,
+                        color->data.data() + std::size_t(image->height - 1 - y) * image->width * 4,
+                        std::size_t(image->width) * 4);
+        }
+        atlas->replacement.store(std::move(image));
+    });
+}
+
+void CustomTexManager::SetMenuTextures(std::vector<MenuTexture> textures) {
+    menu_textures = std::move(textures);
+    if (textures_loaded && Settings::values.custom_textures.GetValue()) {
+        PrepareMenuTextures();
+    }
+}
+
+void CustomTexManager::PrepareMenuTextures() {
+    for (const auto& entry : menu_textures) {
+        const auto hash = entry.hashes[use_new_hash];
+        // Older packs may replace only the menu copy of the file-select panel.
+        if (entry.fallback && !material_map.contains(hash)) {
+            if (const auto* old = FindAtlas(*entry.fallback)) {
+                auto alias = std::make_unique<Material>();
+                alias->hash = hash;
+                alias->textures = old->textures;
+                material_map.emplace(hash, std::move(alias));
+            }
+        }
+        if (auto* material = FindAtlas(entry.hashes)) {
+            PrefetchAtlas(*material);
+        }
+    }
+}
+
 void CustomTexManager::RegisterNumberAtlas(unsigned atlas, const SurfaceParams& params, std::span<u8> pixels) {
     std::vector<u8> decoded;
     number_atlas_hashes.at(atlas)=AtlasHashes(params,pixels,decoded);
@@ -166,6 +229,10 @@ void CustomTexManager::FindCustomTextures(u64 title_id) {
         }
     }
     textures_loaded = true;
+#ifdef ENABLE_OOT3D_PRESENTATION
+    PrepareMenuTextures();
+    RefreshCloudAtlas(Settings::values.custom_textures.GetValue());
+#endif
 }
 
 bool CustomTexManager::ParseFilename(const FileUtil::FSTEntry& file, CustomTexture* texture) {

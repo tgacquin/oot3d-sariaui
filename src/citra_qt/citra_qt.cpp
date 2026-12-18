@@ -30,6 +30,7 @@
 #include "oot3d/player_graphics.h"
 #include "oot3d/boss_challenge_layout.h"
 #include "oot3d/hd_font.h"
+#include "oot3d/hd_text_config.h"
 #include "oot3d/actor_draw_distance.h"
 #include "oot3d/audio_settings.h"
 #include "oot3d/qol.h"
@@ -85,6 +86,8 @@
 #include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
+#include <QCryptographicHash>
+#include <QFile>
 #include <QPalette>
 #include <QSysInfo>
 #include <QtConcurrent/QtConcurrentMap>
@@ -1559,20 +1562,24 @@ void GMainWindow::ConnectWidgetEvents() {
     OOT3D::resolution.store(Settings::values.resolution_factor.GetValue());
     OOT3D::custom_textures=Settings::values.custom_textures.GetValue();
     OOT3D::PlayerGraphics::ApplyPending(Settings::values, [] {}, [] {});
-    const auto editor_path = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir)) +
-                             QStringLiteral("oot3d-editor.ini");
+    const auto config_dir = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir));
+    const auto editor_path = OOT3D::ReleaseDefaults::EditorFile(config_dir, OOT3D::IsPlayerBuild());
     auto* oot_editor_config = new QSettings(editor_path, QSettings::IniFormat, this);
-    OOT3D::Randomizer::Initialize(*oot_editor_config,
+    // Keep seeds, presets and multiplayer activity with the regional save files.
+    const auto local_path = QDir(config_dir).filePath(QStringLiteral("oot3d-editor.ini"));
+    auto* regional_config = local_path == editor_path ? oot_editor_config :
+        new QSettings(local_path, QSettings::IniFormat, this);
+    OOT3D::Randomizer::Initialize(*regional_config,
         FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir) + "oot3d-randomizer");
-    OOT3D::HDFont::SetMode(oot_editor_config->value(QStringLiteral("Graphics/font_mode"),
-        oot_editor_config->value(QStringLiteral("Graphics/hd_font"),false).toBool()?
-            OOT3D::HDFont::Heavy:OOT3D::HDFont::Original).toInt());
+    OOT3D::HDText::Load(*oot_editor_config);
     const float saved_draw_distance = oot_editor_config->value(
         QStringLiteral("Graphics/actor_draw_distance"), OOT3D::ActorDrawDistance::Default).toFloat();
     const float draw_distance = OOT3D::ActorDrawDistance::Clamp(saved_draw_distance);
     OOT3D::ActorDrawDistance::multiplier.store(draw_distance);
     if (draw_distance != saved_draw_distance)
         OOT3D::ActorDrawDistance::dirty.store(true);
+    OOT3D::AudioSettings::short_menu_sounds.store(
+        oot_editor_config->value(QStringLiteral("Audio/short_menu_sounds"),false).toBool());
     OOT3D::AudioSettings::mute_music.store(
         oot_editor_config->value(QStringLiteral("Audio/mute_music"),false).toBool());
     AudioCore::HLE::accurate_audio.store(
@@ -2226,6 +2233,7 @@ void GMainWindow::ConnectWidgetEvents() {
             outline.thickness=read("digit_outline_thickness",outline.thickness,outline.MinThickness,outline.MaxThickness);
             outline.color={read("digit_outline_red",outline.color[0],0,1),read("digit_outline_green",outline.color[1],0,1),
                            read("digit_outline_blue",outline.color[2],0,1)};
+            hud_layout.rupee_leading_zeros=oot_editor_config->value(QStringLiteral("leading_zeros"),false).toBool();
             hud_layout.rupee_number_gap=read("number_gap",0,-100,100);
             hud_layout.hd_rupee_text={read("hd_text_x",0,-100,100),read("hd_text_y",0,-100,100),read("hd_text_scale",1,.1f,3)};
             hud_layout.hd_rupee_spacing=read("hd_digit_spacing",0,-8,24);
@@ -2315,9 +2323,7 @@ void GMainWindow::ConnectWidgetEvents() {
     button_layout.item_icons.x=read_pause_float(QStringLiteral("HUD/buttons/items/x"),button_layout.item_icons.x,-400,400);
     button_layout.item_icons.y=read_pause_float(QStringLiteral("HUD/buttons/items/y"),button_layout.item_icons.y,-240,240);
     button_layout.item_icons.scale=read_pause_float(QStringLiteral("HUD/buttons/items/scale"),button_layout.item_icons.scale,.1f,4);
-    button_layout.counter_scale=read_pause_float(QStringLiteral("HUD/buttons/counts/scale"),button_layout.counter_scale,.1f,4);
-    button_layout.counter_x=read_pause_float(QStringLiteral("HUD/buttons/counts/x"),0,-400,400);
-    button_layout.counter_y=read_pause_float(QStringLiteral("HUD/buttons/counts/y"),0,-240,240);
+    OOT3D::UserHUD::LoadItemCounts(*oot_editor_config,button_layout);
     for(unsigned i=0;i<OOT3D::HUDButtons::Count;++i) {
         const auto group=QStringLiteral("HUD/buttons/")+QString::fromLatin1(OOT3D::HUDButtons::Names[i])+QStringLiteral("/");
         auto& b=button_layout.buttons[i];
@@ -2349,6 +2355,8 @@ void GMainWindow::ConnectWidgetEvents() {
         read_dpad_pose(QString::fromLatin1(OOT3D::DPad::Names[i]),dpad_layout.icons[i]);
     OOT3D::DPad::SetLayout(dpad_layout,false);
     OOT3D::UserHUD::LoadConfig(*oot_editor_config);
+    if (OOT3D::custom_textures.load())
+        OOT3D::UserHUD::SetHeartOutlines(false);
     const bool interpolation_enabled=oot_editor_config->value(QStringLiteral("Interpolation/enabled"),true).toBool();
     OOT3D::Interpolation::cpu_vertices=oot_editor_config->value(QStringLiteral("Interpolation/cpu_vertices"),OOT3D::IsPlayerBuild()).toBool();
     OOT3D::PlayerGraphics::fxaa=oot_editor_config->value(QStringLiteral("Graphics/fxaa"),false).toBool();
@@ -2433,7 +2441,7 @@ void GMainWindow::ConnectWidgetEvents() {
     };
     connect(qApp,&QCoreApplication::aboutToQuit,this,save_game_controls);
     OOT3D::ControlSwap::cycle_arrows=false; // Removed option; ignore older saved enables.
-    OOT3D::Randomizer::Activity::enabled=oot_editor_config->value(QStringLiteral("Multiplayer/activity_log"),true).toBool();
+    OOT3D::Randomizer::Activity::enabled=regional_config->value(QStringLiteral("Multiplayer/activity_log"),true).toBool();
     {
         OOT3D::RemoteNames::Layout p;
         const QString key=QStringLiteral("Multiplayer/player_names/");
@@ -2468,7 +2476,7 @@ void GMainWindow::ConnectWidgetEvents() {
     oot_rumble_timer->start(16);
     auto* oot_settings_timer = new QTimer(this);
     if (OOT3D::IsPlayerBuild()) AutoConfigureController(system, *config);
-    connect(oot_settings_timer, &QTimer::timeout, this, [this, oot_editor_config, trade_settings, save_game_controls, controller_ticks=0u]() mutable {
+    connect(oot_settings_timer, &QTimer::timeout, this, [this, oot_editor_config, regional_config, trade_settings, save_game_controls, controller_ticks=0u]() mutable {
         save_game_controls();
         if (OOT3D::IsPlayerBuild() && controller_ticks++ % 15 == 0)
             AutoConfigureController(system, *config);
@@ -2558,7 +2566,9 @@ void GMainWindow::ConnectWidgetEvents() {
             Settings::values.custom_textures=textures!=0;
             system.ApplySettings();config->Save();
         }
-        OOT3D::custom_textures=Settings::values.custom_textures.GetValue();
+        const bool textures_enabled=Settings::values.custom_textures.GetValue();
+        if (OOT3D::custom_textures.exchange(textures_enabled) != textures_enabled)
+            OOT3D::UserHUD::SetHeartOutlines(!textures_enabled);
         if(OOT3D::open_texture_folder.exchange(false)) {
             const auto path=QString::fromStdString(fmt::format("{}textures/{:016X}",
                 FileUtil::GetUserPath(FileUtil::UserPath::LoadDir),game_title_id));
@@ -2566,11 +2576,11 @@ void GMainWindow::ConnectWidgetEvents() {
                 QDesktopServices::openUrl(QUrl::fromLocalFile(path)));
         }
         if(OOT3D::Randomizer::Activity::settings_dirty.exchange(false)) {
-            oot_editor_config->setValue(QStringLiteral("Multiplayer/activity_log"),OOT3D::Randomizer::Activity::enabled.load());
-            oot_editor_config->sync();
+            regional_config->setValue(QStringLiteral("Multiplayer/activity_log"),OOT3D::Randomizer::Activity::enabled.load());
+            regional_config->sync();
         }
-        if (OOT3D::Randomizer::dirty.exchange(false)) OOT3D::Randomizer::SaveConfig(*oot_editor_config);
-        if (OOT3D::Randomizer::Presets::dirty.exchange(false)) OOT3D::Randomizer::Presets::Save(*oot_editor_config);
+        if (OOT3D::Randomizer::dirty.exchange(false)) OOT3D::Randomizer::SaveConfig(*regional_config);
+        if (OOT3D::Randomizer::Presets::dirty.exchange(false)) OOT3D::Randomizer::Presets::Save(*regional_config);
         if (OOT3D::Rumble::dirty.exchange(false)) {
             oot_editor_config->setValue(QStringLiteral("Controller/rumble_enabled"), OOT3D::Rumble::enabled.load());
             oot_editor_config->setValue(QStringLiteral("Controller/rumble_strength"), OOT3D::Rumble::strength.load());
@@ -2598,6 +2608,8 @@ void GMainWindow::ConnectWidgetEvents() {
             oot_editor_config->sync();
         }
         if(OOT3D::AudioSettings::dirty.exchange(false)) {
+            oot_editor_config->setValue(QStringLiteral("Audio/short_menu_sounds"),
+                OOT3D::AudioSettings::short_menu_sounds.load());
             oot_editor_config->setValue(QStringLiteral("Audio/mute_music"),
                 OOT3D::AudioSettings::mute_music.load());
             oot_editor_config->setValue(QStringLiteral("Audio/accurate_hle_audio"),
@@ -3160,9 +3172,8 @@ void GMainWindow::ConnectWidgetEvents() {
             oot_editor_config->setValue(QStringLiteral("Graphics/widescreen"), OOT3D::Widescreen::enabled.load());
             oot_editor_config->sync();
         }
-        if (OOT3D::HDFont::dirty.exchange(false)) {
-            oot_editor_config->setValue(QStringLiteral("Graphics/font_mode"), OOT3D::HDFont::CurrentMode());
-            oot_editor_config->setValue(QStringLiteral("Graphics/hd_font"), OOT3D::HDFont::enabled.load());
+        if (OOT3D::HDText::dirty.exchange(false)) {
+            OOT3D::HDText::Save(*oot_editor_config);
             oot_editor_config->sync();
         }
         if (OOT3D::ActorDrawDistance::dirty.exchange(false)) {
@@ -3250,9 +3261,7 @@ void GMainWindow::ConnectWidgetEvents() {
             oot_editor_config->setValue(QStringLiteral("HUD/buttons/items/x"),layout.item_icons.x);
             oot_editor_config->setValue(QStringLiteral("HUD/buttons/items/y"),layout.item_icons.y);
             oot_editor_config->setValue(QStringLiteral("HUD/buttons/items/scale"),layout.item_icons.scale);
-            oot_editor_config->setValue(QStringLiteral("HUD/buttons/counts/scale"),layout.counter_scale);
-            oot_editor_config->setValue(QStringLiteral("HUD/buttons/counts/x"),layout.counter_x);
-            oot_editor_config->setValue(QStringLiteral("HUD/buttons/counts/y"),layout.counter_y);
+            OOT3D::UserHUD::SaveItemCounts(*oot_editor_config,layout);
             for(unsigned i=0;i<OOT3D::HUDButtons::Count;++i) {
                 const auto group=QStringLiteral("HUD/buttons/")+QString::fromLatin1(OOT3D::HUDButtons::Names[i])+QStringLiteral("/");
                 const auto b=layout.buttons[i];
@@ -3317,6 +3326,7 @@ void GMainWindow::ConnectWidgetEvents() {
                     oot_editor_config->setValue(QStringLiteral("digit_outline_green"),outline.color[1]);
                     oot_editor_config->setValue(QStringLiteral("digit_outline_blue"),outline.color[2]);
                     oot_editor_config->setValue(QStringLiteral("key_distance"),layout.counter_distance);
+                    oot_editor_config->setValue(QStringLiteral("leading_zeros"),layout.rupee_leading_zeros);
                     oot_editor_config->setValue(QStringLiteral("number_gap"),layout.rupee_number_gap);
                 }
                 if (i == OOT3D::HUD::Carrots) {
@@ -7079,8 +7089,29 @@ int LaunchQtFrontend(int argc, char* argv[]) {
         return 0;
     }
 #ifdef ENABLE_OOT3D_PRESENTATION
-    // Exit before constructing any window, configuration, logger or user folder.
-    if (OoT3D::GameFolder::Rom().isEmpty()) return 0;
+    Q_INIT_RESOURCE(release_defaults);
+    // Package smoke tests compare the deployed resources with the source checkout.
+    if (app.arguments().size() == 2 && app.arguments().at(1) == QStringLiteral("--release-resource-hashes")) {
+        for (const auto& folder : {QStringLiteral(":/oot3d/defaults"), QStringLiteral(":/oot3d/text")}) {
+            const QDir dir(folder);
+            for (const auto& name : dir.entryList(QDir::Files)) {
+                QFile file(dir.filePath(name));
+                QCryptographicHash hash(QCryptographicHash::Sha256);
+                if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return 1;
+                std::cout << file.fileName().toStdString() << " " << hash.result().toHex().constData() << '\n';
+            }
+        }
+        return 0;
+    }
+    // Report discovery errors before creating the portable profile or opening saves.
+    if (const auto& game = OoT3D::GameFolder::SelectedGame(); game.path.isEmpty()) {
+        std::cerr << game.error.toStdString() << std::endl;
+        QMessageBox message(QMessageBox::Warning, QStringLiteral("SariaUI"), {}, QMessageBox::Ok);
+        message.setTextFormat(Qt::PlainText);
+        message.setText(game.error);
+        message.exec();
+        return 1;
+    }
     // Set before QtConfig/logging is constructed; never inherit the MM3D user directory.
     const QString oot_user = OoT3D::GameFolder::User();
     if (!QDir().mkpath(oot_user)) {
@@ -7089,7 +7120,6 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     }
     const QString oot_user_absolute = QDir(oot_user).absolutePath() + QLatin1Char('/');
     FileUtil::SetUserPath(oot_user_absolute.toStdString());
-    Q_INIT_RESOURCE(release_defaults);
     if (!OOT3D::ReleaseDefaults::Prepare(
             QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir)), OOT3D::IsPlayerBuild())) {
         QMessageBox::critical(nullptr, QStringLiteral("SariaUI"),

@@ -244,7 +244,8 @@ endif()
 
 if (ENABLE_OOT3D_PRESENTATION)
     add_subdirectory(oot3d)
-    target_link_libraries(video_core PRIVATE oot3d_overlay oot3d_hd_font)
+    target_sources(video_core PRIVATE oot3d/hd_text_artwork.cpp)
+    target_link_libraries(video_core PRIVATE oot3d_overlay oot3d_hd_font Qt6::Gui)
     target_link_libraries(citra_qt PRIVATE oot3d_overlay oot3d_randomizer_data oot3d_hd_font)
     target_link_libraries(citra_core PRIVATE oot3d_randomizer_data oot3d_hd_font)
     # ui_language.h selects ROM assets and is not a Qt Designer form.

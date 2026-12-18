@@ -6,4 +6,9 @@
         <file alias="oot3d-world-map-outline.json">defaults/oot3d-world-map-outline.json</file>
         <file alias="oot3d-map-cutout.json">defaults/oot3d-map-cutout.json</file>
     </qresource>
+    <qresource prefix="/oot3d/text">
+        <file alias="artwork.bin">hd_text/artwork.bin</file>
+        <file alias="Asul-OFL.txt">hd_text/Asul-OFL.txt</file>
+        <file alias="Gothic-A1-OFL.txt">hd_text/Gothic-A1-OFL.txt</file>
+    </qresource>
 </RCC>

@@ -8,6 +8,7 @@
 #endif
 #ifdef ENABLE_OOT3D_PRESENTATION
 #include "oot3d/surface_capture.h"
+#include "oot3d/camera_transition_diagnostics.h"
 #include "oot3d/bloom_capture.h"
 #include "oot3d/widescreen.h"
 #include "oot3d/first_person_diagnostics.h"
@@ -351,10 +352,19 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
                                                 rasterizer.OotRatePlan().source_fps,single_resume_tick);
         replay_status=ready?ReplayStatus::Cadence:ReplayStatus::Incomplete;
         static std::uint64_t surface_present_frame=~std::uint64_t{};
-        if(SurfaceCapture::active.load() && surface_present_frame!=guest_frames.load()) {
-            surface_present_frame=guest_frames.load();
-            LOG_INFO(Render_Vulkan,"OoT surface present: frame={} ready={} plan={} failure={}",
-                guest_frames.load(),ready,unsigned(plan),ReplayFailureNames[unsigned(last_failure.load())]);
+        const bool camera_trace=OOT3D::CameraTransitionDiagnostics::ends.load() &&
+                                OOT3D::CameraTransitionDiagnostics::Recording();
+        if((SurfaceCapture::active.load() || camera_trace) && surface_present_frame!=completed) {
+            surface_present_frame=completed;
+            const auto& replay=rasterizer.OotReplayFrame();
+            const auto& rate=rasterizer.OotRatePlan();
+            LOG_INFO(Render_Vulkan,"OoT surface present: frame={} ready={} plan={} failure={} draw={} world={} "
+                "failed={} fade={} previous={} multiple={} world_after_fade={} continuous={} "
+                "page={} source_fps={} fps={} menu_after_fade={}",
+                completed,ready,unsigned(plan),ReplayFailureNames[unsigned(last_failure.load())],
+                replay.frame.value_or(0),replay.world,replay.failed,replay.fade_alpha,replay.previous_alpha,
+                replay.multiple_fades,replay.world_after_fade,replay.continuous,
+                unsigned(replay.page),rate.source_fps,rate.fps,replay.menu_after_fade);
         }
         static FirstPersonDiagnostics::Gate aim_present;
         if(aim_present.Take(guest_frames.load()))

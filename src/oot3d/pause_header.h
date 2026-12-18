@@ -235,28 +235,29 @@ inline std::array<float,Quads*12> Vertices(float y,bool wide) {
 }
 inline std::array<float,Quads*8> TileUVs(const std::array<float,8>& atlas,bool wide) {
     const float width=wide?240*Widescreen::Aspect:400;
-    std::array<float,2> lo{1,1},hi{0,0};
-    for(unsigned v=0;v<4;++v)for(unsigned axis=0;axis<2;++axis) {
-        lo[axis]=std::min(lo[axis],atlas[v*2+axis]);
-        hi[axis]=std::max(hi[axis],atlas[v*2+axis]);
+    // The 240x64 strip is rotated in the item atlas. Its narrow ends have
+    // a bevel in the HD artwork and transparent pixels at the crop boundary.
+    // Tile the interior, mirroring alternate pieces so both sides of each
+    // join sample exactly the same column of artwork.
+    constexpr float end_inset=4.5f/240,side_inset=.5f/64;
+    auto interior=atlas;
+    for(unsigned axis=0;axis<2;++axis) {
+        for(unsigned row=0;row<2;++row) {
+            const unsigned corner=row*2+axis,other_row=(1-row)*2+axis;
+            const float left=std::lerp(atlas[corner],atlas[other_row],side_inset);
+            const float right=std::lerp(atlas[4+corner],atlas[4+other_row],side_inset);
+            interior[corner]=std::lerp(left,right,end_inset);
+            interior[4+corner]=std::lerp(right,left,end_inset);
+        }
     }
     std::array<float,Quads*8> result{};
     for(unsigned q=0;q<Quads;++q) {
         const float fraction=std::clamp((width-q*TileWidth)/TileWidth,0.f,1.f);
-        auto uv=atlas;
-        for(unsigned i=0;i<4;++i)uv[4+i]=atlas[i]+(atlas[4+i]-atlas[i])*fraction;
-        // The shared header is a rotated 240x64 crop of the 256x256 item
-        // atlas. At each repeat, native edge UVs let linear filtering read
-        // the neighboring sprite (or wrap at V=1), producing a thin line.
-        // Clamp to this crop's texel centers AFTER trimming the last tile,
-        // keeping its interior endpoint and the entire layout unchanged.
-        constexpr float half_texel=.5f/256;
-        for(unsigned i=0;i<uv.size();++i) {
-            const unsigned axis=i%2;
-            if(hi[axis]-lo[axis]>=2*half_texel)
-                uv[i]=std::clamp(uv[i],lo[axis]+half_texel,hi[axis]-half_texel);
+        const unsigned start=q%2?4:0, end=4-start;
+        for(unsigned i=0;i<4;++i) {
+            result[q*8+i]=interior[start+i];
+            result[q*8+4+i]=std::lerp(interior[start+i],interior[end+i],fraction);
         }
-        std::copy(uv.begin(),uv.end(),result.begin()+q*8);
     }
     return result;
 }
@@ -275,14 +276,15 @@ struct Hook {
     float location_entry_alpha=1;
     bool presenting=false,bottom_projection=false;
     float offset=-Height;
-    std::array<float,8> atlas{};
+    std::array<std::array<float,Quads*8>,2> tile_uvs{};
     std::array<U32,512> foreground{};
     unsigned foreground_count=0,foreground_index=0;
     bool location_setup_pending=false;
     std::array<U32,16> location_setup_regs{};
     std::array<U32,64> location_setup_floats{};
     GuestUI::Hook<DungeonLocation::PaperGeometry,256,256,13> dungeon_paper;
-    GuestUI::Hook<DungeonLocation::TitleGeometry,DungeonLocation::Width,DungeonLocation::Height> dungeon_title;
+    GuestUI::Hook<DungeonLocation::TitleGeometry,DungeonLocation::Width,DungeonLocation::Height,
+                  5,false,false,DungeonLocation::Titles.size()> dungeon_title;
     using IconGeometry=PausePrompts::QuadGeometry<4>;
     GuestUI::Hook<IconGeometry,1,1,0,true> dungeon_icons;
     bool dungeon_drawn=false;
@@ -305,7 +307,8 @@ struct Hook {
         // prompt. Suppress only this duplicate; scene/quit blackouts are separate.
         const bool save_backdrop=supported && (m.Read(SaveMenu::Owner+0x28)==1 ||
             SaveMenu::QuitTransition(m) || (SaveMenu::animate && SaveMenu::BackdropActive(m)));
-        if(!preparing && !save_preparing && !save_backdrop)r[15]=0x3339e8;
+        const bool unavailable=supported && PauseMenu::Active(m) && PauseMenu::UnavailableMap(m);
+        if(!preparing && !save_preparing && !save_backdrop && !unavailable)r[15]=0x3339e8;
     }
     template<class M> void EnterDungeon(M& m,bool supported) const {
         // Run the native entrance helper's final step on the first update.
@@ -554,7 +557,8 @@ struct Hook {
         desc[0]=block+Positions;desc[1]=block+UVs;desc[2]=block+Colors;
         desc[3]=Quads*4;desc[4]=block+Indices;desc[5]=Quads*6;
         for(unsigned i=0;i<desc.size();++i)m.Write(block+Descriptor+i*4,desc[i]);
-        for(unsigned i=0;i<tex.size();++i)atlas[i]=std::bit_cast<float>(tex[i]);
+        const auto atlas=std::bit_cast<std::array<float,8>>(tex);
+        tile_uvs={TileUVs(atlas,false),TileUVs(atlas,true)};
         for(unsigned i=0;i<Quads*16;++i)m.Write(block+Colors+i*4,std::bit_cast<U32>(1.f));
         for(U32 q=0;q<Quads;++q) {
             const U32 base=q*4,at=block+Indices+q*12;
@@ -569,9 +573,10 @@ struct Hook {
         const auto tint=PauseMenu::OverlayTint(PauseMenu::BannerColor(m,layout));
         for(unsigned i=0;i<Quads*16;++i)
             m.Write(block+Colors+i*4,std::bit_cast<U32>(i%4==3?1.f:tint[i%4]));
-        const auto v=Vertices(offset+layout.header_y,Widescreen::Active());
+        const bool wide=Widescreen::Active();
+        const auto v=Vertices(offset+layout.header_y,wide);
         for(unsigned i=0;i<v.size();++i)m.Write(block+Positions+i*4,std::bit_cast<U32>(v[i]));
-        const auto uv=TileUVs(atlas,Widescreen::Active());
+        const auto& uv=tile_uvs[wide];
         for(unsigned i=0;i<uv.size();++i)m.Write(block+UVs+i*4,std::bit_cast<U32>(uv[i]));
     }
     template<class M> bool FinishModel(M& m,U32 created) {
@@ -632,7 +637,7 @@ struct Hook {
             if(const auto image=DungeonLocation::GetAssets()) {
                 stage=Stage::DungeonTitle;
                 dungeon_title.Begin(m,r,Entry,DungeonLocation::Title(PauseMenu::GetLayout(),dungeon_index,
-                    PauseMenu::world_location_alpha,PauseMenu::world_location_y),image->titles,source_model);
+                    PauseMenu::world_location_alpha,PauseMenu::world_location_y),image->titles,source_model,dungeon_index);
                 if(dungeon_title.Pending())return;
             }
             finish();return;

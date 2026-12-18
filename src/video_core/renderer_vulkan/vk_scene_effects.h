@@ -6,6 +6,7 @@
 #include "video_core/renderer_vulkan/vk_texture_runtime.h"
 
 namespace Vulkan {
+class Surface;
 class SceneEffects {
 public:
     SceneEffects(const Instance&, Scheduler&, RenderManager&, DescriptorUpdateQueue&);
@@ -27,6 +28,7 @@ public:
                             vk::Rect2D region, DepthInput depth);
     bool Prepare(vk::Image image, vk::ImageView view, vk::Extent2D size, vk::Rect2D region, Options options,
                  const SkyReference* sky = nullptr, const DepthInput* depth = nullptr);
+    bool FinishSky(Surface& color, Surface& depth, const SkyReference& sky, Options options);
     void Composite(vk::RenderPass pass, vk::Rect2D region, Options options);
 private:
     enum class Pass { Prefilter, Sky, Blur, Composite, Fxaa, Copy };

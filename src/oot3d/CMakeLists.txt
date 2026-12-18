@@ -9,7 +9,7 @@ target_compile_options(oot3d_atomic_shared_ptr_check PRIVATE -UNDEBUG)
 
 add_executable(oot3d_release_defaults_check EXCLUDE_FROM_ALL
     ../../tools/oot3d/release-defaults-check.cpp release_defaults.qrc
-    world_map_outline.cpp map_cutout.cpp)
+    world_map_outline.cpp map_cutout.cpp player_mode.cpp)
 set_target_properties(oot3d_release_defaults_check PROPERTIES AUTORCC ON)
 target_include_directories(oot3d_release_defaults_check PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(oot3d_release_defaults_check PRIVATE Qt6::Core Qt6::Gui citra_common)
@@ -17,6 +17,17 @@ if (APPLE)
     target_link_libraries(oot3d_release_defaults_check PRIVATE
         "-framework Cocoa" "-framework AVFoundation" "-framework CoreGraphics")
 endif()
+
+if (ENABLE_SDL2)
+    add_executable(oot3d_controller_lifetime_check EXCLUDE_FROM_ALL
+        ../../tools/oot3d/controller-lifetime-check.cpp)
+    target_link_libraries(oot3d_controller_lifetime_check PRIVATE input_common SDL2::SDL2)
+    target_compile_options(oot3d_controller_lifetime_check PRIVATE -UNDEBUG)
+endif()
+
+add_executable(oot3d_game_folder_check EXCLUDE_FROM_ALL ../../tools/oot3d/game-folder-check.cpp)
+target_include_directories(oot3d_game_folder_check PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(oot3d_game_folder_check PRIVATE Qt6::Core)
 
 add_executable(oot3d_player_controls_check EXCLUDE_FROM_ALL
     ../../tools/oot3d/player-controls-check.cpp player_mode.cpp)
@@ -30,6 +41,11 @@ endif()
 add_executable(oot3d_hd_font_check EXCLUDE_FROM_ALL ../../tools/oot3d/hd-font-check.cpp)
 target_link_libraries(oot3d_hd_font_check PRIVATE oot3d_hd_font dynarmic)
 target_compile_options(oot3d_hd_font_check PRIVATE -UNDEBUG)
+
+add_executable(oot3d_hd_text_check EXCLUDE_FROM_ALL ../../tools/oot3d/hd-text-check.cpp release_defaults.qrc)
+set_target_properties(oot3d_hd_text_check PROPERTIES AUTORCC ON)
+target_link_libraries(oot3d_hd_text_check PRIVATE video_core oot3d_hd_font Qt6::Gui)
+target_compile_options(oot3d_hd_text_check PRIVATE -UNDEBUG)
 
 add_executable(oot3d_hd_rupee_check EXCLUDE_FROM_ALL ../../tools/oot3d/hd-rupee-check.cpp)
 target_link_libraries(oot3d_hd_rupee_check PRIVATE oot3d_hd_font)
@@ -175,6 +191,10 @@ add_executable(oot3d_camera_clearance_check EXCLUDE_FROM_ALL ../../tools/oot3d/c
 target_link_libraries(oot3d_camera_clearance_check PRIVATE dynarmic)
 target_compile_options(oot3d_camera_clearance_check PRIVATE -UNDEBUG)
 
+add_executable(oot3d_world_map_navigation_check EXCLUDE_FROM_ALL ../../tools/oot3d/world-map-navigation-check.cpp)
+target_include_directories(oot3d_world_map_navigation_check PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_compile_options(oot3d_world_map_navigation_check PRIVATE -UNDEBUG)
+
 add_executable(oot3d_hud_fade_check EXCLUDE_FROM_ALL ../../tools/oot3d/hud-fade-check.cpp)
 target_link_libraries(oot3d_hud_fade_check PRIVATE dynarmic)
 target_compile_options(oot3d_hud_fade_check PRIVATE -UNDEBUG)
@@ -259,7 +279,7 @@ target_link_libraries(oot3d_kokiri_trail_check PRIVATE Qt6::Core dynarmic citra_
 target_compile_options(oot3d_kokiri_trail_check PRIVATE -UNDEBUG)
 
 # Personal HUD composition and persistence checks use temporary settings only.
-foreach(check IN ITEMS user-hud hud-layout hud-extras magic-meter ammo-backdrop)
+foreach(check IN ITEMS user-hud hud-layout hud-buttons hud-extras magic-meter ammo-backdrop)
     string(REPLACE "-" "_" target_name "oot3d_${check}_check")
     add_executable(${target_name} EXCLUDE_FROM_ALL ../../tools/oot3d/${check}-check.cpp)
     target_link_libraries(${target_name} PRIVATE oot3d_hd_font Qt6::Core)

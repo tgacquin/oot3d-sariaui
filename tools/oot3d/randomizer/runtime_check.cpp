@@ -195,7 +195,8 @@ int main(int argc,char** argv) {
         CheckHookRouting();
         return 0;
     }
-    assert(argc>=5);
+    const bool settings_only=argc==2 && std::string_view(argv[1])=="--check-settings";
+    assert(settings_only || argc>=5);
     QTemporaryDir temp;assert(temp.isValid());
     QSettings settings(temp.filePath("settings.ini"),QSettings::IniFormat);
     R::Initialize(settings,temp.path().toStdString());
@@ -206,10 +207,17 @@ int main(int argc,char** argv) {
     R::SaveConfig(settings);R::Initialize(settings,temp.path().toStdString());
     assert(R::GetConfig().enabled!=draft.enabled && R::FileStatus::enabled==R::GetConfig().enabled);
     R::SetConfig(draft);assert(R::FileStatus::enabled==draft.enabled);
-    R::player_color=0x12abef;R::player_color_enabled=true;
+    auto color=R::player_color.load();
+    for(int i=0;i<256;++i) {
+        const auto rolled=R::RandomTunicColor(color);
+        assert(rolled!=color && rolled<=0xffffffu);
+        color=rolled;
+    }
+    R::player_color=color;R::player_color_enabled=true;
     R::SaveConfig(settings);R::player_color=0;R::player_color_enabled=false;
     R::Initialize(settings,temp.path().toStdString());
-    assert(R::PlayerColor()==0xa512abef && R::GetConfig()==draft);
+    assert(R::PlayerColor()==(0xa5000000u|color) && R::GetConfig()==draft);
+    if(settings_only) return 0;
     auto object=R::ReadJson(QString::fromLocal8Bit(argv[2]));
     auto package=R::DecodePackage(object);assert(package);
     assert(package->json["fields"]==object["fields"] && package->json["message_data"]==object["message_data"]);

@@ -76,14 +76,16 @@ int main() {
         HUD::Layout layout;
         layout.rupee_contour.enabled=true;
         layout.rupee_contour.x=5;layout.rupee_contour.y=-3;
-        for(float alpha:{0.f,.1f,.5f,1.f,.5f,.1f,0.f}) {
-            auto gem=digit(.2f,alpha);
-            const auto source=gem;
-            assert(HUD::PrepareRupeeContour(gem.data(),layout.rupee_contour));
+        for(float atlas_x:{0.f,.5f})for(float alpha:{0.f,.1f,.5f,1.f,.5f,.1f,0.f}) {
+            auto icon=digit(.2f,alpha);
+            for(auto& v:icon)v.tex_coord0[0]+=atlas_x;
+            const auto source=icon;
+            assert(HUD::PrepareCounterIconContour(icon.data(),layout.rupee_contour));
             for(unsigned i=0;i<6;++i) {
-                assert(gem[i].color==source[i].color && gem[i].tex_coord0_w==-.375f);
-                const float dx=-(gem[i].position[1]-source[i].position[1])*200;
-                const float dy=-(gem[i].position[0]-source[i].position[0])*120;
+                assert(icon[i].color==source[i].color && icon[i].tex_coord0_w==-.375f);
+                assert(icon[i].tex_coord1[0]==atlas_x && icon[i].tex_coord2[0]==atlas_x+.1f);
+                const float dx=-(icon[i].position[1]-source[i].position[1])*200;
+                const float dy=-(icon[i].position[0]-source[i].position[0])*120;
                 assert(std::abs(dx-(source[i].position[1]==.2f?6.f:0.f))<.00001f);
                 assert(std::abs(dy-(source[i].position[0]==0?0.f:-4.f))<.00001f);
             }

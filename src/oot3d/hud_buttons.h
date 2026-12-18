@@ -186,21 +186,27 @@ template<class M> CounterGeometry ItemCount(M& m,const Layout& l,unsigned i,floa
         std::copy(colors.begin(),colors.end(),out.colors.begin()+out.count*16);
         ++out.count;
     }
-    const auto item=l.item_icons;
-    const float scale=p->scale*item.scale;
-    const float number_scale=std::isfinite(l.counter_scale)?std::clamp(l.counter_scale,.1f,4.f):1.f;
-    const float number_x=std::isfinite(l.counter_x)?std::clamp(l.counter_x,-400.f,400.f):0;
-    const float number_y=std::isfinite(l.counter_y)?std::clamp(l.counter_y,-240.f,240.f):0;
     const auto hd=HUD::GetEffectiveLayout();
     const bool hd_ammo=hd.hd_numbers && hd.hd_ammo_numbers && HUD::Valid(hd.hd_ammo_text) &&
         std::isfinite(hd.hd_ammo_spacing) && hd.hd_ammo_spacing>=-8 && hd.hd_ammo_spacing<=24;
     // Match native B ammunition: spacing is in the original digit units,
     // before button/counter scaling. Keep the right/bottom anchor fixed.
-    if(hd_ammo)
-        HUD::NumberPositions(std::span<float>(out.positions.data(),out.count*12),{},hd.hd_ammo_spacing,true);
+    if(hd_ammo) {
+        unsigned ones=0;
+        if(out.count>1 && HUD::UseOneTracking()) {
+            for(unsigned q=0;q<out.count;++q)
+                if(HUD::IsOneCell(out.uvs[q*8],out.uvs[q*8+2]))ones|=1u<<q;
+        }
+        HUD::NumberPositions(std::span<float>(out.positions.data(),out.count*12),{},hd.hd_ammo_spacing,
+                             true,std::nullopt,ones);
+    }
+    const auto& digits=hd_ammo?l.hd_counts:l.native_counts;
+    const float x=p->x+(18+digits.x)*p->scale;
+    const float y=p->y+(18+digits.y)*p->scale;
+    const float scale=p->scale*digits.scale*26/32;
     for(unsigned v=0;v<out.count*12;v+=3) {
-        out.positions[v]=p->x+item.x*p->scale+18*scale+(out.positions[v]-right)*scale*26/32*number_scale+number_x*scale;
-        out.positions[v+1]=p->y+(5+item.y)*p->scale+13*scale+(out.positions[v+1]-bottom)*scale*26/32*number_scale+number_y*scale;
+        out.positions[v]=x+(out.positions[v]-right)*scale;
+        out.positions[v+1]=y+(out.positions[v+1]-bottom)*scale;
     }
     // Preserve the existing HD-only X/Y offsets and size adjustment.
     if(hd_ammo)

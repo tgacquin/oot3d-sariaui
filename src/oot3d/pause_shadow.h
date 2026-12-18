@@ -293,7 +293,7 @@ template<class M> Geometry Panels(M& m,const PauseMenu::Layout& layout,float vis
                                 std::optional<Rect> textbox={}) {
     Geometry g;
     // The independent top-screen pass now owns this shade after teardown.
-    if(SaveMenu::QuitTransition(m))return g;
+    if(SaveMenu::QuitTransition(m) || PauseMenu::UnavailableMap(m))return g;
     if(SaveMenu::BackdropActive(m)) {
         const float width=Widescreen::Active()?240*Widescreen::Aspect:400;
         g.Add({(400-width)/2,0,(400+width)/2,240},
@@ -477,7 +477,7 @@ struct TabHook : GuestUI::Hook<MeshGeometry<32>,1,1,0,true> {
     }
 };
 // Draw immediately before the native arrow panel, above the Items surface.
-struct ArrowHook : GuestUI::Hook<MeshGeometry<8>,64,8> {
+struct ArrowHook : GuestUI::Hook<MeshGeometry<9>,64,8> {
     template<class M,class R> bool NativeDraw(M& m,R& r,bool enabled) {
         const auto shadow=PauseMenu::GetLayout().arrow_shadow;
         if(!enabled || Pending() || !shadow.enabled || !PauseMenu::ArrowChooserOpen(m))return false;
@@ -499,7 +499,7 @@ struct ArrowHook : GuestUI::Hook<MeshGeometry<8>,64,8> {
         const float d=safe(shadow.softness,1,24,8),x=safe(shadow.x,-12,12,0),y=safe(shadow.y,-12,12,2);
         const float alpha=safe(shadow.strength,0,1,.45f);
         b.left+=x;b.right+=x;b.top+=y;b.bottom+=y;
-        MeshGeometry<8> g;
+        MeshGeometry<9> g;
         g.Add({b.left-d,b.top,b.left,b.bottom},alpha,false,false,true);
         g.Add({b.right,b.top,b.right+d,b.bottom},alpha,true);
         g.Add({b.left,b.bottom,b.right,b.bottom+d},alpha);
@@ -514,6 +514,9 @@ struct ArrowHook : GuestUI::Hook<MeshGeometry<8>,64,8> {
             if(g.count>q)for(unsigned v=0;v<4;++v)
                 if((v%2==0)==bottom)g.colors[q*16+v*4+3]=0;
         }
+        // An offset exposes part of the shadow interior past the native panel.
+        // Fill it at the inner-edge opacity so the falloff meets the stone.
+        g.Add(b,alpha,false,true);
         Begin(m,r,PauseMenu::Sites[19].pc,g,Assets::PanelShadow,
             m.Read(PauseHeader::Items+0x20).value_or(0));
         return Pending();

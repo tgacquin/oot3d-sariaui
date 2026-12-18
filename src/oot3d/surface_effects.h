@@ -3,6 +3,7 @@
 // helpers are used only after validating OoT's material and attribute layout.
 #pragma once
 #include "oot3d/interpolation_rate.h"
+#include <algorithm>
 #include <atomic>
 #include "oot3d/effect_strip_replay.h"
 #include "oot3d/debris_interpolation.h"
@@ -24,7 +25,8 @@ inline std::atomic<unsigned> forest_pairs{}, ring_pairs{}, shockwave_pairs{}, re
 // A frame replay can succeed while a particular effect remains unchanged.
 struct ReplayCounts {std::atomic<unsigned> seen{},attempted{},canonical{},changed{};};
 inline constexpr unsigned PondRings=CombatSprites::Streaks+1;
-inline std::array<ReplayCounts,PondRings+1> replay_counts;
+inline constexpr unsigned ArcheryScores=PondRings+1;
+inline std::array<ReplayCounts,ArcheryScores+1> replay_counts;
 
 // Numeric PICA enums: strip=1, IA8=7, src-alpha=6, one=1, add=0.
 // No texture addresses are hardcoded: bindings change with scene allocation.
@@ -41,6 +43,18 @@ template<class Regs> unsigned Candidate(const Regs& r, std::uint64_t shader, std
         r.vs.GetRegisterForAttribute(0) != 0) return 0;
     const auto& t = r.texturing;
     const auto& m = r.framebuffer.output_merger;
+    // Horseback archery submits soft_number.ctxb as alpha-blended world billboards.
+    if (t.main_config.texture0_enable && !t.main_config.texture1_enable && !t.main_config.texture2_enable &&
+        unsigned(t.texture0_format.Value())==13 && t.texture0.width==256 && t.texture0.height==32 &&
+        !unsigned(t.texture0.wrap_s.Value()) && !unsigned(t.texture0.wrap_t.Value()) &&
+        r.vs.GetRegisterForAttribute(1)==2 && r.vs.GetRegisterForAttribute(2)==3 &&
+        m.alphablend_enable && m.depth_test_enable && !m.depth_write_enable && !m.stencil_test.enable &&
+        unsigned(m.alpha_blending.factor_source_rgb.Value())==6 &&
+        unsigned(m.alpha_blending.factor_dest_rgb.Value())==7 &&
+        unsigned(m.alpha_blending.blend_equation_rgb.Value())==0 &&
+        t.tev_stage0.sources_raw==0x0e300e30 && !t.tev_stage0.modifiers_raw &&
+        t.tev_stage0.ops_raw==0x10001 && !t.tev_stage0.scales_raw &&
+        t.tev_stage1.sources_raw==0x0fff0fff && !t.tev_stage1.ops_raw) return ArcheryScores;
     if (!t.main_config.texture0_enable || t.main_config.texture1_enable || t.main_config.texture2_enable ||
         unsigned(t.texture0_format.Value()) != 7 ||
         !m.alphablend_enable || !m.depth_test_enable || m.depth_write_enable || m.stencil_test.enable ||
@@ -234,6 +248,58 @@ class History {
     struct Entry { std::uint64_t frame{}; std::vector<Quad> quads; };
     std::map<std::array<std::uint32_t,2>,Entry> forest;
     std::map<unsigned,Entry> shockwaves;
+    Entry scores;
+    unsigned score_texture{};
+
+    std::optional<std::vector<Vertex>> Scores(std::uint64_t frame,unsigned texture,
+            std::span<const Vertex> inputs,std::span<const std::uint32_t> order) {
+        auto current=W::DecodeQuads(inputs,order);
+        auto previous=std::move(scores);
+        scores={};
+        if (!current) return {};
+        for (const auto& q:*current) {
+            const float u=q.vertices[0][2][0];
+            if (u!=0 && u!=.25f && u!=.5f) return {};
+            for (unsigned i=0;i<4;++i)
+                if (!F::Near(q.vertices[i][2][0],u+.25f*(i/2)) ||
+                    !F::Near(q.vertices[i][2][1],float(1-i%2))) return {};
+        }
+        scores={frame,std::move(*current)};
+        const bool consecutive=score_texture==texture && previous.frame+1==frame;
+        score_texture=texture;
+        if (!consecutive) return {};
+
+        // Horseback archery rises 10 units per tick, the slingshot rises 10/3.
+        // Both stop at a fixed height, sometimes on top of an earlier hit.
+        const auto follows=[](const Quad& q,const Quad& old) {
+            if (old.vertices[0][2]!=q.vertices[0][2]) return false;
+            const auto center=F::Center(q),before=F::Center(old);
+            const float rise=center[1]-before[1];
+            return std::abs(center[0]-before[0])<=.01f && std::abs(center[2]-before[2])<=.01f &&
+                   (std::abs(rise)<=.01f || std::abs(rise-10.f)<=.01f || std::abs(rise-10.f/3)<=.01f);
+        };
+        // Preserve separate slots for overlapping scores when the entire strip
+        // still lines up. After compaction only accept unique anchor/value matches.
+        const bool stable=std::equal(scores.quads.begin(),scores.quads.end(),
+                                     previous.quads.begin(),previous.quads.end(),follows);
+        std::vector<Vertex> out(inputs.begin(),inputs.end());
+        bool paired=false;
+        for (std::size_t slot=0;slot<scores.quads.size();++slot) {
+            const auto& q=scores.quads[slot];
+            const Quad* match=stable ? &previous.quads[slot] : nullptr;
+            if (!stable) for (const auto& old:previous.quads) {
+                if (!follows(q,old)) continue;
+                if (match) { match=nullptr; break; }
+                match=&old;
+            }
+            if (!match) continue;
+            paired=true;
+            for (unsigned i=0;i<4;++i) for (unsigned c=0;c<3;++c)
+                out[q.indices[i]][0][c]=SampleMix(match->vertices[i][0][c],q.vertices[i][0][c]);
+        }
+        if (!paired) return {};
+        return out;
+    }
     R::History rings,pond_rings;
     GreenParticles::History green;
     WarpSparkles::History sparkles;
@@ -242,7 +308,7 @@ class History {
     CombatSprites::History combat;
     unsigned epoch{}, scene{};
 public:
-    void Reset() { forest.clear();shockwaves.clear();rings={};pond_rings={};green.Reset();sparkles.Reset();trail.Reset();water_sprites.Reset();combat.Reset(); }
+    void Reset() { forest.clear();shockwaves.clear();scores={};rings={};pond_rings={};green.Reset();sparkles.Reset();trail.Reset();water_sprites.Reset();combat.Reset(); }
     auto CombatColor() const { return combat.constant; }
     auto SparkleColor() const {return sparkles.color;}
     const auto& OldSpriteInputs() const {return water_sprites.old_inputs;}
@@ -253,6 +319,7 @@ public:
     }
     std::optional<std::vector<Vertex>> Apply(unsigned kind,std::uint64_t frame,unsigned texture,
         std::span<const Vertex> inputs,std::span<const std::uint32_t> order,WarpSparkles::Color constant={}) {
+        if (kind==ArcheryScores) return Scores(frame,texture,inputs,order);
         std::vector<Vertex> out(inputs.begin(),inputs.end());
         // The eye cancels the room's red and green tint in its vertex colors.
         // Other single sprites can share the combiner; keep their forest path.

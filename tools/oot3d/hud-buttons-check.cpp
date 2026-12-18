@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "oot3d/hud_buttons.h"
 #include "oot3d/pause_prompt_assets.h"
+#include "oot3d/user_hud_config.h"
+#include <QTemporaryDir>
 #include <cassert>
 #include <fstream>
 #include <iostream>
@@ -135,10 +137,10 @@ int main(int argc,char**argv) {
     layout={};layout.item_scale=.5f;layout.item_x=-40;layout.item_y=10;
     const auto equipped=B::Items(m,layout,.4f);
     assert(equipped.count==4);
-    constexpr std::array<unsigned,4> slots{3,4,1,2};
+    constexpr std::array<unsigned,4> item_slots{3,4,1,2};
     for(unsigned i=0;i<4;++i) {
         for(unsigned v=0;v<8;++v)
-            assert(equipped.uvs[i*8+v]==std::bit_cast<float>(m.words[item_uvs+slots[i]*32+v*4]));
+            assert(equipped.uvs[i*8+v]==std::bit_cast<float>(m.words[item_uvs+item_slots[i]*32+v*4]));
         assert(equipped.colors[i*16+3]==.2f);
         assert(equipped.positions[i*12+3]-equipped.positions[i*12]==13);
     }
@@ -174,12 +176,28 @@ int main(int argc,char**argv) {
     for(unsigned i=B::X;i<B::Count;++i) {
         const auto digits=B::ItemCount(m,layout,i,.4f);
         assert(digits.count==2 && digits.colors[0]==.3f && digits.colors[3]==.2f);
-        assert(digits.uvs[0]==.1f*slots[i-B::X]);
+        assert(digits.uvs[0]==.1f*item_slots[i-B::X]);
         const auto p=*B::ButtonPose(layout,i);
         assert(digits.positions[3]==p.x+18 && digits.positions[7]==p.y+18);
         assert(digits.positions[3]-digits.positions[0]==6.5f);
     }
     const auto digits=B::ItemCount(m,layout,B::X,1);
+    // The custom HUD reads fresh UVs and applies the same 1 adjustment
+    // before the 26/32 fit. The right digit and icon stay anchored.
+    {
+        const auto tex=counters+item_slots[0]*0x1000+0x300;
+        auto original=m.words;
+        for(unsigned a:{1u,4u})for(unsigned b:{0u,1u}) {
+            P::QuadGeometry<2> pair;
+            for(auto d:{b,a})pair.Add(0,0,8,12,d*12.f/256,1,(d+1)*12.f/256,.8f);
+            floats(tex,pair.uvs);
+            const auto run=B::ItemCount(m,layout,B::X,1);
+            const float reduction=.75f*((a==1)+(b==1));
+            assert(run.positions[0]==digits.positions[0]);
+            assert(run.positions[12]==digits.positions[12]+reduction*26/32);
+        }
+        m.words=original;
+    }
     // HD ammo transforms are local to the digits, and the master disables
     // them without changing native tint/alpha, UVs or item icons.
     auto hd=OOT3D::HUD::GetLayout();hd.hd_ammo_text={3,4,2};hd.hd_ammo_spacing=1;
@@ -195,6 +213,24 @@ int main(int argc,char**argv) {
     for(float v:hd_digits.uvs)hash=OOT3D::HUD::HashWord(hash,std::bit_cast<U32>(v));
     for(float v:hd_digits.colors)hash=OOT3D::HUD::HashWord(hash,std::bit_cast<U32>(v));
     assert(OOT3D::HUD::FindNumberMesh(hash,4)==OOT3D::HUD::NumberKind::Ammo);
+    // A pack that supplies the digits always uses the native count transform.
+    auto packed=layout;
+    packed.native_counts={-2,1,.75f};
+    packed.hd_counts={4,-3,1.5f};
+    OOT3D::HDText::master=false;
+    const auto native_digits=B::ItemCount(m,packed,B::X,1);
+    OOT3D::HDFont::custom_number_atlases=1;
+    for(bool master:{false,true}) {
+        OOT3D::HDText::master=master;
+        const auto custom=B::ItemCount(m,packed,B::X,1);
+        assert(custom.positions==native_digits.positions && custom.uvs==native_digits.uvs);
+    }
+    OOT3D::HDText::prefer_pack=false;
+    const auto forced_hd=B::ItemCount(m,packed,B::X,1);
+    assert(forced_hd.positions!=native_digits.positions);
+    OOT3D::HDFont::custom_number_atlases=0;
+    OOT3D::HDText::prefer_pack=true;
+    assert(B::ItemCount(m,packed,B::X,1).positions==forced_hd.positions);
     hd.hd_numbers=false;OOT3D::HUD::SetLayout(hd,false);
     assert(B::ItemCount(m,layout,B::X,1).positions==digits.positions);
     // Native B ammo applies spacing before its button transform. The custom
@@ -203,7 +239,7 @@ int main(int argc,char**argv) {
     const auto old_layout=layout;
     for(float button_scale:{.5f,1.f,2.f})for(float count_scale:{.75f,1.5f})
         for(float spacing:{-2.f,0.f,3.f})for(float hd_scale:{.8f,1.5f}) {
-            layout=old_layout;layout.item_scale=button_scale;layout.counter_scale=count_scale;
+            layout=old_layout;layout.item_scale=button_scale;layout.hd_counts.scale=count_scale;
             hd.hd_numbers=true;hd.hd_ammo_text={3,4,hd_scale};hd.hd_ammo_spacing=spacing;
             OOT3D::HUD::SetLayout(hd,false);
             const auto regular=B::ItemCount(m,layout,B::X,1);
@@ -224,15 +260,58 @@ int main(int argc,char**argv) {
             assert(regular.uvs==unspaced.uvs && regular.colors==unspaced.colors);
         }
     layout=old_layout;
-    OOT3D::HUD::SetLayout({},false);
+    // Preserve the old icon-relative placement, then edit each layer separately.
+    {
+        QTemporaryDir dir;assert(dir.isValid());
+        const auto path=dir.filePath("counts.ini");
+        QSettings config(path,QSettings::IniFormat);
+        config.setValue("HUD/buttons/counts/x",-3.2f);
+        config.setValue("HUD/buttons/counts/y",-2.f);
+        config.setValue("HUD/buttons/counts/scale",.75f);
+        auto buttons=layout;
+        buttons.item_icons={1.4f,-1.8f,1.34f};
+        buttons.item_scale=.74f;
+        OOT3D::UserHUD::LoadItemCounts(config,buttons);
+        auto edited=buttons;
+        edited.item_icons={4,-6,2};
+        assert(B::Items(m,edited,1).positions!=B::Items(m,buttons,1).positions);
+        auto shifted=edited;
+        shifted.native_counts.x-=1;
+        OOT3D::UserHUD::SaveItemCounts(config,shifted);
+        config.sync();
+        QSettings reload(path,QSettings::IniFormat);
+        auto restored=layout;
+        restored.item_scale=buttons.item_scale;
+        restored.item_icons=edited.item_icons;
+        OOT3D::UserHUD::LoadItemCounts(reload,restored);
+        for(bool enabled:{false,true}) {
+            hd.hd_numbers=enabled;hd.hd_ammo_text={3,4,2};hd.hd_ammo_spacing=0;
+            OOT3D::HUD::SetLayout(hd,false);
+            for(unsigned i=B::X;i<B::Count;++i) {
+                const auto p=*B::ButtonPose(buttons,i);
+                const auto before=B::ItemCount(m,buttons,i,1);
+                const float s=p.scale*1.34f;
+                assert(before.count==2);
+                assert(std::abs(before.positions[3]-(p.x+1.4f*p.scale+(18-3.2f)*s+(enabled?3:0)))<.0001f);
+                assert(std::abs(before.positions[7]-(p.y+3.2f*p.scale+11*s+(enabled?4:0)))<.0001f);
+                assert(std::abs(before.positions[3]-before.positions[0]-6.5f*s*.75f*(enabled?2:1))<.0001f);
+                assert(B::ItemCount(m,edited,i,1).positions==before.positions);
+                const auto after=B::ItemCount(m,shifted,i,1);
+                assert(B::ItemCount(m,restored,i,1).positions==after.positions);
+                if(enabled)assert(after.positions==before.positions);
+                else assert(std::abs(after.positions[3]-before.positions[3]+p.scale)<.0001f);
+            }
+        }
+    }
+    hd={};hd.hd_numbers=false;OOT3D::HUD::SetLayout(hd,false);
     const auto icons_before=B::Items(m,layout,1);
-    layout.counter_scale=1.5f;
+    layout.native_counts.scale=1.5f;
     const auto enlarged=B::ItemCount(m,layout,B::X,1);
     assert(enlarged.positions[3]==digits.positions[3] && enlarged.positions[7]==digits.positions[7]);
     assert(enlarged.positions[3]-enlarged.positions[0]==9.75f);
     assert(enlarged.uvs==digits.uvs && enlarged.colors==digits.colors);
     assert(B::Items(m,layout,1).positions==icons_before.positions);
-    layout.counter_x=-3;layout.counter_y=5;
+    layout.native_counts.x=-3;layout.native_counts.y=5;
     const auto moved_count=B::ItemCount(m,layout,B::X,1);
     for(unsigned v=0;v<moved_count.count*12;v+=3) {
         assert(moved_count.positions[v]==enlarged.positions[v]-3);
@@ -240,13 +319,13 @@ int main(int argc,char**argv) {
     }
     assert(moved_count.uvs==enlarged.uvs && moved_count.colors==enlarged.colors);
     assert(B::Items(m,layout,1).positions==icons_before.positions);
-    layout.counter_x=layout.counter_y=0;
-    layout.counter_scale=1;
+    layout.native_counts={};
+    OOT3D::HUD::SetLayout({},false);
     layout.item_icons={4,-6,2};layout.item_scale=.5f;
     const auto scaled=B::ItemCount(m,layout,B::X,1);
     const auto bubble=*B::ButtonPose(layout,B::X);
-    assert(scaled.positions[3]-scaled.positions[0]==digits.positions[3]-digits.positions[0]);
-    assert(scaled.positions[3]==bubble.x+2+18 && scaled.positions[7]==bubble.y-.5f+13);
+    assert(scaled.positions[3]-scaled.positions[0]==(digits.positions[3]-digits.positions[0])*.5f);
+    assert(scaled.positions[3]==bubble.x+9 && scaled.positions[7]==bubble.y+9);
     const U32 xc=counters+3*0x1000;
     floats(xc+0x300+32,std::array<float,8>{}); // Unused leading digit.
     assert(B::ItemCount(m,layout,B::X,1).count==1);

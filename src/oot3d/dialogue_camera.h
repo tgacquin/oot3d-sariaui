@@ -140,11 +140,9 @@ constexpr U32 CommonParameters=0x517a60;
 constexpr std::array<U32,13> CommonWords{
     0x0000ffe2,0x00010032,0x00020064,0x000d003c,0x000e001e,0x000f0000,
     0x00100005,0x00110046,0x0007002d,0x00080032,0x0014fed4,0x0004000a,0x00093500};
-// Fishing Hole's sign/desk capture uses main-camera TALK with settings 4 and
-// 59. Both dispatch the same KeepOn3 handler, but use different native tables.
-// Admit these verified tables only in scene 73; scripted fishing subcameras
-// and other scenes using the indoor profile retain their existing behavior.
-constexpr std::array<U32,13> FishingIndoorWords{
+// The Business Scrub in Dodongo's Cavern and the Fishing Hole both use
+// main-camera TALK setting 4. Setting 59 is specific to the pond capture.
+constexpr std::array<U32,13> IndoorWords{
     0x0000ffec,0x00010046,0x000200c8,0x000d0028,0x000e000a,0x000f0000,
     0x00100005,0x00110046,0x0007002d,0x00080032,0x0014fed4,0x0004000a,0x00093500};
 constexpr std::array<U32,13> FishingPondWords{
@@ -166,12 +164,12 @@ template<class M> bool CommonContext(M& m,U32 cam) {
     const auto* words=&CommonWords;
     if(parameters!=CommonParameters) {
         if(m.Read(modes+3*8)!=0x000c000e)return false;
+        const U32 scene=OrbitCamera::Half(m,play+0x104);
         if(setting==6 && parameters==0x5183c8 &&
            (m.Read(m.Read(cam+0xd8).value_or(0)+0x1710).value_or(0)&OrbitCamera::MountedFlag))
             words=&HorsebackWords;
-        else if(OrbitCamera::Half(m,play+0x104)!=73)return false;
-        else if(setting==4 && parameters==0x518114)words=&FishingIndoorWords;
-        else if(setting==59 && parameters==0x518ea8)words=&FishingPondWords;
+        else if(setting==4 && parameters==0x518114 && (scene==1 || scene==73))words=&IndoorWords;
+        else if(setting==59 && parameters==0x518ea8 && scene==73)words=&FishingPondWords;
         else return false;
     }
     for(unsigned i=0;i<CommonWords.size();++i)
@@ -386,6 +384,13 @@ struct Hook {
             gameplay_owner=play;gameplay_scene=OrbitCamera::Half(m,play+0x104);
             gameplay_player=m.Read(play+0x364+0xd8).value_or(0);
             gameplay_epoch=current_epoch;gameplay_frame=next_frame;
+        }
+        if(gameplay_seen && orbit && mode==0 && orbit->EaseEntryEye(m,play+0x364,next_frame,native.eye)) {
+            // LookAt consumes these local vectors. The next NORMAL update
+            // still starts with its own collision-tested eye and distance timer.
+            gameplay_pose.eye=native.eye;
+            displayed=native;view=r[4];frame=next_frame;epoch=current_epoch;
+            apply=true;return;
         }
         if(native_active && native_camera==play+0x364 && native_epoch==current_epoch) {
             // The native handler now supplies the complete angular transition.

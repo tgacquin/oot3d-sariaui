@@ -78,7 +78,7 @@ template<class Vertex> struct History {
         unsigned generation{},texture{},target{};
         std::array<std::array<float,4>,4> projection{};
         std::vector<Vertex> vertices;
-        bool depth_motion=false,ambiguous=false;
+        bool depth_motion=false,texture0_only=false,ambiguous=false;
         unsigned glyphs{},message{};
         bool typewriter=false,strip=false;
         float reveal_clock{};
@@ -91,12 +91,12 @@ template<class Vertex> struct History {
     // not a layer change. Keep strict depth matching for depth-tested draws.
     bool Apply(std::vector<Vertex>& out,const Route& route,std::uint64_t frame,std::int64_t time,
                unsigned texture,unsigned target,const std::array<std::array<float,4>,4>& projection,
-               bool depth_motion=false) {
+               bool depth_motion=false,bool texture0_only=false) {
         rejection=1;
         std::erase_if(entries,[&](const auto& e){return e.generation!=route.generation ||
             e.frame>frame || frame-e.frame>1;});
         if(out.empty() || out.size()>(MaxVertices/4*6-2-2)*3)return false;
-        Entry current{route.source,frame,route.layout,time,route.generation,texture,target,projection,out,depth_motion};
+        Entry current{route.source,frame,route.layout,time,route.generation,texture,target,projection,out,depth_motion,texture0_only};
         current.glyphs=route.vertices/4;current.message=route.message;
         current.typewriter=route.typewriter;current.strip=route.strip;current.reveal_clock=route.reveal_clock;
         for(auto& e:entries) {
@@ -115,12 +115,16 @@ template<class Vertex> struct History {
             rejection=(e.ambiguous?2u:0u) |
                 (e.frame+1!=frame || time-e.time<20000 || time-e.time>50000?4u:0u) |
                 (e.layout!=route.layout?8u:0u) |
-                (e.projection!=projection || (!reveal && e.vertices.size()!=out.size()) || e.depth_motion!=depth_motion?16u:0u);
+                (e.projection!=projection || (!reveal && e.vertices.size()!=out.size()) ||
+                 e.depth_motion!=depth_motion || e.texture0_only!=texture0_only?16u:0u);
             bool compatible=rejection==0;
             if(compatible)for(unsigned i=0;i<e.vertices.size();++i) {
                 const auto& a=e.vertices[i];const auto& b=out[i];
-                if(!(a.tex_coord0==b.tex_coord0 && a.tex_coord1==b.tex_coord1 &&
-                    a.tex_coord2==b.tex_coord2 && (depth_motion || a.position[2]==b.position[2]) && a.position[3]==b.position[3]))rejection|=32;
+                // The Royal Family's Tomb capture scrolls UV1 even on textbox
+                // draws sampling only texture 0. Always check the atlas UVs.
+                if(!(a.tex_coord0==b.tex_coord0 && (texture0_only ||
+                    (a.tex_coord1==b.tex_coord1 && a.tex_coord2==b.tex_coord2)) &&
+                    (depth_motion || a.position[2]==b.position[2]) && a.position[3]==b.position[3]))rejection|=32;
                 compatible=rejection==0;
                 for(unsigned c=0;c<4;++c) {
                     const bool continuous=std::isfinite(a.position[c]) && std::isfinite(b.position[c]) &&

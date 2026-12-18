@@ -10,6 +10,7 @@
 namespace OOT3D::MasterQuest {
 using TitleScreen::U32;
 constexpr U32 FirstSVC=0xfff200, Owner=0x504fa0, System=0x587934;
+constexpr U32 CreditsUnlockReturn=0x457808;
 constexpr U32 Exists=0x55bea8, Saves=0x55bec0, Stride=0x15c4;
 constexpr U32 LiveSave=0x587958, SaveSize=0x14dc, ModeOffset=0xe;
 constexpr U32 RandomizerToggleSound=0x01000129; // NA_SE_IT_REFLECTION_WOOD.
@@ -22,7 +23,7 @@ constexpr U32 ProfileBack=0x4308f0; // Native Back transition after its sound.
 // it must not point into a temporary stack slot or modify the shared 1.0f.
 constexpr U32 RandomizerToggleVolume=0x1148f8;
 constexpr std::array<TitleScreen::Site,10> Sites{{
-    {0x3487ec,0xe5d00000,0xe35000be}, // Title's unlock test.
+    {0x3487ec,0xe5d00000,0xe35000be}, // Shared Master Quest unlock test.
     {0x2e63c8,0xe5d0101f,0xe35100ef}, // Save-bank query, exclusively used by save I/O/UI.
     {0x43004c,0xe59f3404,0xe59f2404}, // A on a stone, before changing any menu state.
     {0x43108c,0xeb0058b2,0xe28dd06c}, // Start selected save.
@@ -589,8 +590,14 @@ struct Hook {
     }
     template<class M,class R,class Files=OrdinaryFiles> void Handle(M& m,R& r,unsigned site,std::int64_t now_us=0, Files files={}) {
         if(site==0) {
-            r[0]=Byte(m,r[0]);
+            // The title bypasses the native quest picker. After the credits,
+            // take the already-unlocked path (state 6), skipping both notices
+            // and the redundant system.dat write without changing save data.
             if(r[14]==0x348104 || r[14]==0x18cd34 || r[14]==0x1daaf4)r[0]=0;
+            else if(r[14]==CreditsUnlockReturn && r[0]==System &&
+                    m.Read(CreditsUnlockReturn-4)==0xebfbc3f8 &&
+                    m.Read(CreditsUnlockReturn+4)==0x13a00006)r[0]=0xbe;
+            else r[0]=Byte(m,r[0]);
         } else if(site==1) {
             // Both modes use the same three physical files; gameplay retains
             // the native per-save mode marker and System mode flags.

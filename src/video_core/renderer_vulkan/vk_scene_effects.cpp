@@ -10,6 +10,7 @@
 #include "video_core/renderer_vulkan/vk_render_manager.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "video_core/renderer_vulkan/vk_texture_runtime.h"
 
 namespace Vulkan {
 namespace {
@@ -62,8 +63,7 @@ vk::Pipeline SceneEffects::Pipeline(vk::RenderPass pass, Pass effect) {
     const vk::PipelineColorBlendAttachmentState blend{.blendEnable=effect == Pass::Composite,
         .srcColorBlendFactor=vk::BlendFactor::eOneMinusDstColor,.dstColorBlendFactor=vk::BlendFactor::eOne,
         .colorBlendOp=vk::BlendOp::eAdd,.colorWriteMask=vk::ColorComponentFlagBits::eR |
-            vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB |
-            (effect == Pass::Sky ? vk::ColorComponentFlags(vk::ColorComponentFlagBits::eA) : vk::ColorComponentFlags{})};
+            vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB};
     const vk::PipelineColorBlendStateCreateInfo blending{.attachmentCount=1,.pAttachments=&blend};
     const std::array dynamic{vk::DynamicState::eViewport,vk::DynamicState::eScissor};
     const vk::PipelineDynamicStateCreateInfo dynamics{.dynamicStateCount=2,.pDynamicStates=dynamic.data()};
@@ -176,7 +176,7 @@ bool SceneEffects::Prepare(vk::Image image, vk::ImageView view, vk::Extent2D siz
         }
         highlights.End();
         if (!glow.Begin(glow_size.width, glow_size.height)) return false;
-        Draw(blur_pipeline, highlights.View(), {{0,0},glow_size}, {1,1,0,0,sky ? 1.f : 0.f});
+        Draw(blur_pipeline, highlights.View(), {{0,0},glow_size}, {1,1,0,0});
         glow.End();
     }
     // Complete source sampling before its attachment is written again.
@@ -186,6 +186,33 @@ bool SceneEffects::Prepare(vk::Image image, vk::ImageView view, vk::Extent2D siz
     });
     return true;
 }
+// The final world draw can go straight to display transfer without a UI draw.
+// Reopen only the original color target. Prepare verifies both sky attachments.
+bool SceneEffects::FinishSky(Surface& color, Surface& depth, const SkyReference& sky, Options options) {
+    if (options.bloom <= 0 || !sky.view || sky.color != color.Image() || sky.depth != depth.Image())
+        return false;
+    const auto extent = color.RealExtent();
+    const DepthInput input{depth.Image(), depth.type == VideoCore::SurfaceType::DepthStencil ?
+        depth.DepthView() : depth.FramebufferView(), depth.Aspect()};
+    if (!Prepare(color.Image(), color.FramebufferView(), {extent.width, extent.height},
+                 sky.region, options, &sky, &input))
+        return false;
+    const auto pass = manager.GetRenderpass(color.pixel_format, VideoCore::PixelFormat::Invalid, false);
+    manager.BeginRendering(RenderPass{.framebuffer = color.Framebuffer(), .render_pass = pass,
+                                      .render_area = sky.region});
+    Composite(pass, sky.region, options);
+    manager.EndRendering();
+    // A single-surface render pass has no tracked framebuffer attachments.
+    scheduler.Record([](vk::CommandBuffer cmd) {
+        const vk::MemoryBarrier barrier{.srcAccessMask=vk::AccessFlagBits::eColorAttachmentWrite,
+            .dstAccessMask=vk::AccessFlagBits::eTransferRead | vk::AccessFlagBits::eShaderRead};
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+            vk::PipelineStageFlagBits::eTransfer | vk::PipelineStageFlagBits::eFragmentShader,
+            {}, barrier, {}, {});
+    });
+    return true;
+}
+
 void SceneEffects::Composite(vk::RenderPass pass, vk::Rect2D region, Options options) {
     // RGB-only writes retain the game's destination alpha for subsequent draws.
     if (options.fxaa) {

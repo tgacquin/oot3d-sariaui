@@ -118,16 +118,16 @@ struct Env : Dynarmic::A32::UserCallbacks {
         Write(Get<U32>(source+8)+0x354,source);Write(source+0x1dc,material);
         expected_material=material;
     }
-    template<bool Borrow,unsigned Width,unsigned Height>
-    void Draw(OOT3D::GuestUI::Hook<Geometry,Width,Height,0,Borrow>& hook,U32 donor,float x,bool success=true) {
+    template<bool Borrow,unsigned Width,unsigned Height,unsigned Format,unsigned Count>
+    void Draw(OOT3D::GuestUI::Hook<Geometry,Width,Height,Format,Borrow,false,Count>& hook,U32 donor,float x,bool success=true,unsigned image=0) {
         Geometry g;g.positions[0]=x;g.colors.fill(1);
-        std::vector<U32> pixels(Width*Height);
+        std::vector<U32> pixels(hook.TextureBytes/4);
         for(unsigned i=0;i<pixels.size();++i)pixels[i]=0x12345600+i;
         cpu->Reset();cpu->SetCpsr(0x10);auto& r=cpu->Regs();
         for(unsigned i=0;i<13;++i)r[i]=0x12340000+i;
         r[13]=0xe00000;r[14]=Stop;r[15]=Stop;const auto saved=r;
         resume=[&]{hook.Resume(*this,r);};
-        hook.Begin(*this,r,Resume,g,pixels,donor);Execute();
+        hook.Begin(*this,r,Resume,g,pixels,donor,image);Execute();
         r[15]=Stop;assert(r==saved && !hook.Pending() && hook.Owned(*this)==success);
         // Generated mesh writes must not touch the native donor's texture.
         for(unsigned i=0;i<256;++i)assert(texture[i]==0xa5);
@@ -139,7 +139,7 @@ struct Env : Dynarmic::A32::UserCallbacks {
         } else {
             assert(hook.texture>=hook.block+hook.AllocationSize);
             for(unsigned i=0;i<pixels.size();++i)assert(Get<U32>(hook.texture+4*i)==pixels[i]);
-            assert(Get<U32>(hook.block+0x158)==hook.texture);
+            assert(Get<U32>(hook.block+0x158)==hook.texture+image*hook.ImageBytes);
         }
         const U32 current=Get<U32>(hook.block+0x124);
         assert(Get<float>(Get<U32>(hook.block+0x1a0+current*4))==x);
@@ -211,6 +211,14 @@ int main(int argc,char** argv) {
     e.Draw(map,Env::Source,3);assert(e.allocations==map_allocations);
     assert(e.texture_uploads==before_map_uploads+1);
     assert(e.Get<U32>(map.block+0x15c)==(1024|(512u<<16)));
+    OOT3D::GuestUI::Hook<Geometry,256,32,5,false,false,12> titles;
+    const auto uploads_before_titles=e.texture_uploads;
+    e.Draw(titles,Env::Source,0,true,4); // First open in Fire Temple.
+    const auto title_allocations=e.allocations;
+    assert(e.Get<U32>(titles.block+0x164)==5 && titles.TextureBytes==192*1024);
+    for(unsigned pass=0;pass<2;++pass)for(unsigned index=0;index<12;++index)
+        e.Draw(titles,Env::Source,0,true,index);
+    assert(e.allocations==title_allocations && e.texture_uploads==uploads_before_titles+1);
     // Generated models borrow their donor's material; their native destructor
     // must never free it a second time.
     e.Run(0x348904,0,background.model);e.Run(0x348904,0,keyboard.model);

@@ -22,6 +22,14 @@ int main() {
     old_ammo.setValue("HDNumbers/ammo/scale",1.4f);
     Layout old_layout;LoadHDNumbers(old_ammo,old_layout);
     assert(old_layout.hd_pause_ammo_text.x==5 && old_layout.hd_pause_ammo_text.scale==1.4f);
+    old_ammo.setValue("HDNumbers/ammo/spacing",-3.6f);
+    old_ammo.setValue("HDNumbers/ammo/backdrop/enabled",true);
+    LoadHDNumbers(old_ammo,old_layout);
+    assert(old_layout.hd_ammo_spacing==-2.5f && !old_layout.hd_ammo_backdrop.enabled);
+    old_layout.hd_ammo_spacing=-3.6f;old_layout.hd_ammo_backdrop.enabled=true;
+    SaveHDNumbers(old_ammo,old_layout);
+    LoadHDNumbers(old_ammo,old_layout);
+    assert(old_layout.hd_ammo_spacing==-3.6f && old_layout.hd_ammo_backdrop.enabled);
     QSettings shared(dir.filePath("shared.ini"),QSettings::IniFormat);
     shared.setValue("HDNumbers/spacing",6);
     Layout migrated;LoadHDNumbers(shared,migrated);

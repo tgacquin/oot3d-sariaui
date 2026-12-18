@@ -32,6 +32,10 @@ inline void LoadHDNumbers(QSettings& config,Layout& l) {
         *section.spacing=read("spacing",section.spacing==&l.hd_skulltula_spacing?0:legacy_spacing,-8,24);
         config.endGroup();
     }
+    // Older profiles saved the former bundled ammo preset explicitly.
+    const bool former_ammo_preset = !config.contains(QStringLiteral("ammo/style_version")) &&
+        config.contains(QStringLiteral("ammo/spacing")) && std::abs(l.hd_ammo_spacing + 3.6f) < .001f;
+    if (former_ammo_preset) l.hd_ammo_spacing = -2.5f;
     config.beginGroup(QStringLiteral("ammo/items_screen"));
     // Preserve existing appearance when upgrading from shared placement.
     l.hd_pause_ammo_text={read("x",l.hd_ammo_text.x,-100,100),
@@ -47,10 +51,12 @@ inline void LoadHDNumbers(QSettings& config,Layout& l) {
         b.softness=read("softness",b.softness,0,1);b.opacity=read("opacity",b.opacity,0,1);
         config.endGroup();
     }
+    if (former_ammo_preset) l.hd_ammo_backdrop.enabled = false;
     config.endGroup();
 }
 inline void SaveHDNumbers(QSettings& config,const Layout& l) {
     config.beginGroup(QStringLiteral("HDNumbers"));
+    config.setValue(QStringLiteral("ammo/style_version"),1);
     config.setValue(QStringLiteral("enabled"),l.hd_numbers);
     config.setValue(QStringLiteral("font"),l.hd_numbers_bold?QStringLiteral("bold"):QStringLiteral("thin"));
     const auto& s=l.hd_rupee_shadow;

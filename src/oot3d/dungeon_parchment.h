@@ -26,12 +26,12 @@ inline float Mirror(float x,float size) {
     x=std::fmod(x,2*size);if(x<0)x+=2*size;
     return x<=size?x:2*size-x;
 }
-inline Color Sample(const std::vector<Color>& image,unsigned w,unsigned h,float x,float y) {
+template<class T> inline Color Sample(const std::vector<std::array<T,4>>& image,unsigned w,unsigned h,float x,float y) {
     x=std::clamp(x,0.f,float(w-1));y=std::clamp(y,0.f,float(h-1));
     const unsigned ix=unsigned(x),iy=unsigned(y),nx=std::min(ix+1,w-1),ny=std::min(iy+1,h-1);
     Color c;
-    for(unsigned k=0;k<4;++k)c[k]=std::lerp(std::lerp(image[iy*w+ix][k],image[iy*w+nx][k],x-ix),
-        std::lerp(image[ny*w+ix][k],image[ny*w+nx][k],x-ix),y-iy);
+    for(unsigned k=0;k<4;++k)c[k]=std::lerp(std::lerp(float(image[iy*w+ix][k]),float(image[iy*w+nx][k]),x-ix),
+        std::lerp(float(image[ny*w+ix][k]),float(image[ny*w+nx][k]),x-ix),y-iy);
     return c;
 }
 struct Paper {

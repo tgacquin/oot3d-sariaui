@@ -3,6 +3,7 @@
 #include "oot3d/interpolation.h"
 #include "oot3d/interpolation_replay.h"
 #include "oot3d/first_person_aim.h"
+#include "oot3d/orbit_camera.h"
 #include "dynarmic/interface/A32/a32.h"
 #include <cassert>
 #include <cstring>
@@ -18,6 +19,9 @@ struct Env : Dynarmic::A32::UserCallbacks {
     Dynarmic::A32::Jit* cpu{};
     Hook hook;
     Aim::State aim;
+    std::array<float,2> right{};
+    bool live=true;
+    unsigned stick_samples{};
     bool patched=true;
     unsigned captures=0;
     std::uint64_t ticks{};
@@ -56,8 +60,9 @@ struct Env : Dynarmic::A32::UserCallbacks {
         if(svc>=Aim::FirstSVC && svc<Aim::FirstSVC+Aim::Sites.size()) {
             const auto step=svc-Aim::FirstSVC;
             if(step==Aim::PitchInput || step==Aim::YawInput)
-                cpu->ExtRegs()[0]=Aim::ReadAimAxis(step,cpu->Regs()[0],true,[&](U32 a){return Get<U32>(a);});
-            else aim.Apply(step,cpu->Regs(),now,true);
+                cpu->ExtRegs()[0]=aim.ReadAxis(step,cpu->Regs()[0],live,[&](U32 a){return Get<U32>(a);},
+                    [&]{++stick_samples;return OrbitCamera::Stick(right[0],right[1]);});
+            else aim.Apply(step,cpu->Regs(),now,live);
             return;
         }
         assert(svc==RefreshSVC);++captures;
@@ -173,6 +178,35 @@ int main(int argc,char** argv) {
     Aim::acceleration=50;Aim::deceleration=50;
     const auto full=e.Turn(60,60),reverse=e.Turn(-60,-60),stock=e.Turn(60,12);
     assert(full[0] && full[1] && full!=stock);
+    const auto positive=e.Turn(62,62),negative=e.Turn(-62,-62),diagonal=e.Turn(44,44);
+    for(bool orbit:{false,true}) {
+        OrbitCamera::enabled=orbit;
+        e.right={1,0};
+        e.stick_samples=0;
+        const auto horizontal=e.Turn(0,0);
+        assert(horizontal[0]==0 && horizontal[1]==positive[1] && e.aim.manual && e.stick_samples==1);
+        assert(e.Turn(-62,-62)==horizontal);
+        e.right={0,-1};
+        const auto vertical=e.Turn(0,0);
+        assert(vertical[0]==negative[0] && vertical[1]==0 && e.aim.manual);
+        e.right={1,1};
+        assert(e.Turn(0,0)==diagonal);
+        Aim::sensitivity=.5f;
+        const auto slower=e.Turn(0,0);
+        assert(slower!=diagonal && slower!=still);
+        e.right={};
+        assert(e.Turn(44,44)==slower);
+        Aim::sensitivity=1.f;
+        e.right={.2f,0};
+        assert(e.Turn(60,12)==stock && e.Turn(0,0)==still);
+        e.live=false;
+        e.right={-1,0};
+        assert(e.Turn(0,0)==still && e.Turn(60,12)==stock && !e.aim.manual);
+        e.live=true;
+        e.right={};
+        assert(e.Turn(60,12)==stock);
+    }
+    std::cout<<"Right-stick aim: native axes, priority, deadzone, sensitivity and input gating passed\n";
     Aim::acceleration=0;Aim::deceleration=0;
     assert(e.Turn(60,12)==full);       // First tick of a push.
     assert(e.Turn(-60,30)==reverse);   // Reverse while the filtered input still points forward.

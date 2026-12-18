@@ -17,6 +17,13 @@ static void Check(bool condition, std::source_location where=std::source_locatio
 int main() {
     namespace G = OOT3D::PlayerGraphics;
     namespace I = OOT3D::Interpolation;
+    for (int level=0; level<=10; ++level) {
+        Check(G::BloomPercent(level)==level*10);
+        Check(G::BloomLevel(level*10)==level);
+    }
+    Check(G::BloomLevel(45)==5 && G::BloomLevel(72)==7);
+    Check(G::BloomLevel(-1)==0 && G::BloomLevel(105)==10);
+    Check(G::BloomPercent(-1)==0 && G::BloomPercent(11)==100);
     struct Toggle {
         bool value=true, global=false;
         void SetGlobal(bool g) { global=g; }

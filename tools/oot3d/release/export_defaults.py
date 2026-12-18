@@ -8,7 +8,7 @@ from pathlib import Path
 
 PRESENTATION_GROUPS = {
     'Audio', 'BossChallenge', 'Camera', 'Controller', 'DeathMenu', 'Difficulty',
-    'FileSelect', '%General', 'Graphics', 'HDNumbers', 'HUD', 'Interpolation',
+    'FileSelect', '%General', 'Graphics', 'HDNumbers', 'HDText', 'HUD', 'Interpolation',
     'Ocarina', 'PausePrompts', 'PauseScreen', 'QOL', 'Restorations', 'SaveMenu',
     'Textboxes', 'TitleScreen',
 }
@@ -55,6 +55,11 @@ def export(editor, runtime, output):
     for key in list(presentation['HDNumbers'] if 'HDNumbers' in presentation else ()):
         if key.startswith(('timers\\shadow\\', 'timers\\backdrop\\')):
             presentation.remove_option('HDNumbers', key)
+    # F1 authors typography. F3 owns category toggles, resolution and texture priority.
+    if 'HDText' in presentation:
+        for key in list(presentation['HDText']):
+            if key != 'weight' and (not key.startswith('border_') or key in ('border_square', 'border_save_choices')):
+                presentation.remove_option('HDText', key)
     if 'Multiplayer' in presentation:
         for key in list(presentation['Multiplayer']):
             if not key.startswith('player_names\\'):

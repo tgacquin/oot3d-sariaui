@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include <algorithm>
 #include "oot3d/interpolation_state.h"
 
 namespace OOT3D::PlayerGraphics {
@@ -7,7 +8,15 @@ inline std::atomic<bool> vsync{true}, cache{true}, hardware{true}, async_shaders
 inline std::atomic<int> set_vsync{-1}, set_cache{-1}, set_hardware{-1}, set_async{-1};
 inline std::atomic<bool> disable_fog{false}, fog_dirty{false};
 inline std::atomic<bool> fxaa{false}, fxaa_dirty{false};
-inline constexpr int DefaultBloomIntensity = 45;
+inline constexpr int DefaultBloomIntensity = 50;
+inline constexpr int MaxBloomLevel = 10;
+// Profiles and the renderer use percentages. Only the menu uses discrete levels.
+constexpr int BloomLevel(int percent) {
+    return (std::clamp(percent, 0, 100) * MaxBloomLevel + 50) / 100;
+}
+constexpr int BloomPercent(int level) {
+    return std::clamp(level, 0, MaxBloomLevel) * 100 / MaxBloomLevel;
+}
 inline std::atomic<bool> bloom{false}, bloom_dirty{false};
 inline std::atomic<int> bloom_intensity{DefaultBloomIntensity};
 enum class Mode { Original, CPU, GPU };

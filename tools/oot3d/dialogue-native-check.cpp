@@ -129,9 +129,11 @@ int main(int argc,char** argv) {
     assert(CodeMatches(e));
     Dynarmic::A32::UserConfig config;config.callbacks=&e;
     Dynarmic::A32::Jit cpu(config);e.cpu=&cpu;
-    for(unsigned setting:{1u,4u,6u,59u})
+    struct Profile {unsigned setting,scene;};
+    constexpr Profile indoor[]={{4,1},{4,73},{59,73}};
+    for(auto [setting,scene]:{Profile{1,1},Profile{6,99},indoor[0],indoor[1],indoor[2]})
       for(float height:{44.f,68.f})for(float scale:{1.f,2.f})for(float side:{-1.f,1.f}) {
-        e.Setup(true,side,scale,height,setting,setting==6?99:setting==1?1:73);
+        e.Setup(true,side,scale,height,setting,scene);
         const auto before=e.Vector(Env::Cam+0x8c);e.Tick();
         assert(e.hook.native_active && e.Get<std::uint16_t>(Env::Cam+0x4c)==30);
         assert(e.Vector(Env::Cam+0x8c)==before && e.Get<float>(Env::Cam+0x144)==52);
@@ -179,11 +181,12 @@ int main(int argc,char** argv) {
         e.Write(Env::Cam+0x18c,0);
         assert(orbit.DialogueMatches(e,Env::Cam,e.frame+1));
     }
-    // The indoor table is shared elsewhere. Only the captured scene is added;
+    // The indoor table is shared elsewhere. Only captured profiles qualify;
     // mutated tables, alternate handlers and subcameras still fail closed.
-    for(unsigned setting:{4u,59u}) {
-        e.Setup(true,1,1,44,setting,1);assert(!CommonContext(e,Env::Cam));
-        e.Setup(true,1,1,44,setting,73);assert(CommonContext(e,Env::Cam));
+    e.Setup(true,1,1,44,59,1);assert(!CommonContext(e,Env::Cam));
+    for(auto [setting,scene]:indoor) {
+        e.Setup(true,1,1,44,setting,2);assert(!CommonContext(e,Env::Cam));
+        e.Setup(true,1,1,44,setting,scene);assert(CommonContext(e,Env::Cam));
         const U32 modes=e.Get<U32>(0x516ff0+setting*8+4),parameters=e.Get<U32>(modes+28);
         for(unsigned i=0;i<13;++i) {
             const U32 value=e.Get<U32>(parameters+4*i);
@@ -193,7 +196,7 @@ int main(int argc,char** argv) {
         const U32 handler=e.Get<U32>(modes+24);
         e.Write(modes+24,handler^1);assert(!CommonContext(e,Env::Cam));e.Write(modes+24,handler);
         e.Put<std::uint16_t>(Env::Play+0xa64,1);assert(!CommonContext(e,Env::Cam));
-        e.Setup(false,1,1,44,setting,73);e.Tick();
+        e.Setup(false,1,1,44,setting,scene);e.Tick();
         assert(!e.hook.native_active && e.Get<std::uint16_t>(Env::Cam+0x4c)==10);
         assert(e.Get<float>(Env::Cam+4)==70 && e.Get<float>(Env::Cam+0x20)==45);
     }
@@ -239,5 +242,5 @@ int main(int argc,char** argv) {
     }
     std::cout<<"Fixed indoor TALK: native ARM 60->42 baseline, patched scene lens retained, 45/60/70/default FOV, fixed eye, both dialogue settings and guard fallbacks passed\n";
     mm_style=true;
-    std::cout<<"Native TALK: common, mounted lock-on and both Fishing Hole profiles, actual ARM handler, 30-update angular ease-out, both sides/ages, 1x/2x start continuity, lens handoff, collision calls, smooth-return endpoint, scene/table/handler/subcamera guards and legacy fallback passed\n";
+    std::cout<<"Native TALK: common, mounted lock-on, Dodongo's Cavern and both Fishing Hole profiles, actual ARM handler, 30-update angular ease-out, both sides/ages, 1x/2x start continuity, lens handoff, collision calls, smooth-return endpoint, scene/table/handler/subcamera guards and legacy fallback passed\n";
 }

@@ -9,21 +9,19 @@ namespace InputCommon::SDL {
 
 SDLJoystick::SDLJoystick(std::string guid_, int port_, SDL_Joystick* joystick,
                          SDL_GameController* game_controller)
-    : guid{std::move(guid_)}, port{port_}, sdl_joystick{joystick, &SDL_JoystickClose},
-      sdl_controller{game_controller, &SDL_GameControllerClose} {
-    CreateControllerButtonMap();
-    CalibrateJoystickAxes();
-    EnableMotion();
+    : guid{std::move(guid_)}, port{port_}, owned_joystick{nullptr, &SDL_JoystickClose},
+      sdl_controller{nullptr, &SDL_GameControllerClose} {
+    SetSDLJoystick(joystick, game_controller);
 }
 
 void SDLJoystick::CalibrateJoystickAxes() {
     if (!sdl_joystick)
         return;
-    const int num_axes = SDL_JoystickNumAxes(sdl_joystick.get());
+    const int num_axes = SDL_JoystickNumAxes(sdl_joystick);
     for (int axis = 0; axis < num_axes; ++axis) {
         // assume the joystick is approximately centered at start.
         // maybe not a great assumption but the best we've got.
-        const auto raw = SDL_JoystickGetAxis(sdl_joystick.get(), axis);
+        const auto raw = SDL_JoystickGetAxis(sdl_joystick, axis);
         joystick_axis_centers[axis] = raw > 28000 ? 32767 : (raw < -28000 ? -32768 : 0);
     }
 }
@@ -64,7 +62,7 @@ bool SDLJoystick::GetButton(int button, bool isController) const {
     if (isController)
         return SDL_GameControllerGetButton(sdl_controller.get(),
                                            static_cast<SDL_GameControllerButton>(button));
-    return SDL_JoystickGetButton(sdl_joystick.get(), button) != 0;
+    return SDL_JoystickGetButton(sdl_joystick, button) != 0;
 }
 
 float SDLJoystick::GetAxis(int axis, bool isController) const {
@@ -75,7 +73,7 @@ float SDLJoystick::GetAxis(int axis, bool isController) const {
                                          static_cast<SDL_GameControllerAxis>(axis)) /
                32767.0f;
     const int16_t center = joystick_axis_centers.count(axis) ? joystick_axis_centers.at(axis) : 0;
-    const auto delta = SDL_JoystickGetAxis(sdl_joystick.get(), axis) - center;
+    const auto delta = SDL_JoystickGetAxis(sdl_joystick, axis) - center;
     const float range = delta >= 0 ? (32767.0f - center) : (center - (-32768.0f));
     return range > 0.0f ? delta / range : 0.0f;
 }
@@ -101,7 +99,7 @@ bool SDLJoystick::GetHatDirection(int hat, Uint8 direction) const {
     // no need to worry about gamecontroller here - that api treats hats as buttons
     if (!sdl_joystick)
         return false;
-    return SDL_JoystickGetHat(sdl_joystick.get(), hat) == direction;
+    return SDL_JoystickGetHat(sdl_joystick, hat) == direction;
 }
 
 void SDLJoystick::SetTouchpad(float x, float y, int touchpad, bool down) {
@@ -149,7 +147,7 @@ std::tuple<float, float, float> SDLJoystick::GetTouch(int pad) const {
 }
 
 SDL_Joystick* SDLJoystick::GetSDLJoystick() const {
-    return sdl_joystick.get();
+    return sdl_joystick;
 }
 
 SDL_GameController* SDLJoystick::GetSDLGameController() const {
@@ -164,7 +162,8 @@ bool SDLJoystick::SetRumble(std::uint16_t low, std::uint16_t high, std::uint32_t
 void SDLJoystick::SetSDLJoystick(SDL_Joystick* joystick, SDL_GameController* controller) {
     std::lock_guard handle_lock{rumble_handle_mutex};
     if (sdl_controller) SDL_GameControllerRumble(sdl_controller.get(), 0, 0, 0);
-    sdl_joystick.reset(joystick);
+    sdl_joystick = joystick;
+    owned_joystick.reset(controller ? nullptr : joystick);
     sdl_controller.reset(controller);
     {
         std::lock_guard lock{mutex};

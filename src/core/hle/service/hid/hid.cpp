@@ -17,6 +17,9 @@
 #include "oot3d/ocarina_input.h"
 #include "oot3d/dpad_input.h"
 #include "oot3d/qol_hooks.h"
+#ifdef OOT3D_DEV_MOVEMENT
+#include "oot3d/dev_movement.h"
+#endif
 #include "oot3d/input.h"
 #include "oot3d/minimap_control.h"
 #ifdef OOT3D_DEV_RUN_AND_ROLL
@@ -167,6 +170,10 @@ void Module::LoadInputDevices() {
         Settings::values.current_input_profile.analogs[Settings::NativeAnalog::CStick]);
     oot_zl=Input::CreateDevice<Input::ButtonDevice>(Settings::values.current_input_profile.buttons[Settings::NativeButton::ZL]);
     oot_zr=Input::CreateDevice<Input::ButtonDevice>(Settings::values.current_input_profile.buttons[Settings::NativeButton::ZR]);
+#ifdef OOT3D_DEV_MOVEMENT
+    OOT3D::DevMovement::jumping_player = 0;
+    OOT3D::DevMovement::consume_a = false;
+#endif
     OOT3D::ControlSwap::file_menu_shoulders=-1;
     OOT3D::Interpolation::ResetPauseHold();
     OOT3D::ItemEquip::input={};
@@ -240,6 +247,12 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         }
 #endif
         OOT3D::ControlSwap::shoulder_input.Filter(state.hex,triggers,orbit_live);
+#ifdef OOT3D_DEV_MOVEMENT
+        if (OOT3D::DevMovement::moon_jump || OOT3D::DevMovement::consume_a ||
+            OOT3D::DevMovement::jumping_player) {
+            OOT3D::DevMovement::Poll(guest, state.hex, play, orbit_live && !OOT3D::visible);
+        }
+#endif
         namespace Aim=OOT3D::FirstPersonAim;
         const bool allow_fire=orbit_live && Aim::shoulder_fire && !OOT3D::visible &&
             OOT3D::DPad::CodeMatches(guest);
@@ -259,6 +272,7 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
             if(orbit_live && !OOT3D::visible.load() && Replaying() && menu_page==MenuPage::None &&
                camera.valid && camera.aim_mode && camera.epoch==generation.load() &&
                std::abs(stick_x)<16 && std::abs(stick_y)<16 &&
+               OOT3D::OrbitCamera::Stick(orbit_x,orbit_y)==std::array<float,2>{} &&
                !(artic_controller && artic_controller->IsReady()) && motion_device) {
                 const auto rate=std::get<1>(motion_device->GetStatus());
                 OOT3D::GyroAim::history.Add(camera.epoch,system.CoreTiming().GetGlobalTimeUs().count(),
@@ -286,9 +300,9 @@ void Module::UpdatePadCallback(std::uintptr_t user_data, s64 cycles_late) {
         if (OOT3D::PauseMenu::menu_input.opening_pressed && !OOT3D::visible.load() &&
             OOT3D::Ocarina::State(guest)==0 && OOT3D::DPad::Gameplay(guest)) {
             const auto frame=OOT3D::Interpolation::guest_frames.load();
-            const auto image=OOT3D::Interpolation::BeginPauseHold(frame);
+            OOT3D::Interpolation::RequestPauseInput(frame);
             if (OOT3D::CameraTransitionDiagnostics::ends.load() && OOT3D::CameraTransitionDiagnostics::Recording())
-                LOG_INFO(Core,"OoT pause capture press frame={} image={} shortcut={}",frame,image,menu_touch);
+                LOG_INFO(Core,"OoT pause capture press frame={} shortcut={}",frame,menu_touch);
         }
     };
 #endif

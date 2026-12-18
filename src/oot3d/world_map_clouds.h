@@ -17,6 +17,9 @@ struct Clouds {
     std::vector<Color> atlas;
     std::vector<float> cached_key;
     U32 native_model=0;
+    std::shared_ptr<const Pack::CloudAtlas> pack_source;
+    std::shared_ptr<const Pack::CloudImage> cached_art;
+    bool pack_matches=false;
     bool dirty=false;
     bool Drawing() const {return image.Drawing();}
     bool Pending() const {return image.Pending();}
@@ -129,6 +132,12 @@ struct Clouds {
             }
             compressed.swap(bytes);
         }
+        const auto source=Pack::clouds.load();
+        if(changed || source!=pack_source) {
+            pack_source=source;
+            pack_matches=source && source->native==compressed;
+        }
+        const auto art=pack_matches?source->replacement.load():nullptr;
         const auto tint=MapTimeTint::Read(m,layout.world_map_time_tint);
         const float brightness=PauseMenu::MapBrightness(layout.map_darkness);
         const auto fade=layout.world_map_top_fade;
@@ -148,9 +157,10 @@ struct Clouds {
             key.insert(key.end(),q.color.begin(),q.color.end());
         }
         key.push_back(float(reflected));
-        const bool rebuild=!composed || changed || cached_key!=key || cached_outline!=outline;
+        const bool rebuild=!composed || changed || cached_key!=key || cached_outline!=outline || cached_art!=art;
         if(rebuild) {
             constexpr auto width=DungeonParchment::Width,height=DungeonParchment::Height;
+            const unsigned atlas_width=art?art->width:256,atlas_height=art?art->height:256;
             std::vector<Color> raster(width*height);
             lighting.Reset();
             const auto boundary=outline?Boundary(*outline):std::vector<MapFrame::Point>{};
@@ -163,7 +173,7 @@ struct Clouds {
                 const auto texels=[&](unsigned axis) {
                     const auto coord=[&](unsigned v) {
                         const float uv=q.uv[2*v+axis];
-                        return (axis==0?uv:1-uv)*256;
+                        return axis==0?uv*atlas_width:(1-uv)*atlas_height;
                     };
                     const auto [lo,hi]=std::minmax({coord(0),coord(1),coord(2),coord(3)});
                     return std::array{std::min(lo,(lo+hi)*.5f-.5f),
@@ -178,9 +188,10 @@ struct Clouds {
                     const auto interpolate=[&](const auto& a,unsigned stride,unsigned c) {
                         return std::lerp(std::lerp(a[c],a[stride+c],tx),std::lerp(a[2*stride+c],a[3*stride+c],tx),ty);
                     };
-                    auto pixel=DungeonParchment::Sample(atlas,256,256,
-                        std::clamp(interpolate(q.uv,2,0)*256-.5f,u[0],u[1]),
-                        std::clamp((1-interpolate(q.uv,2,1))*256-.5f,v[0],v[1]));
+                    const float sx=std::clamp(interpolate(q.uv,2,0)*atlas_width-.5f,u[0],u[1]);
+                    const float sy=std::clamp((1-interpolate(q.uv,2,1))*atlas_height-.5f,v[0],v[1]);
+                    auto pixel=art?DungeonParchment::Sample(art->pixels,atlas_width,atlas_height,sx,sy):
+                                   DungeonParchment::Sample(atlas,256,256,sx,sy);
                     for(unsigned c=0;c<4;++c)pixel[c]*=interpolate(q.color,4,c);
                     raster[y*width+x]=Over(pixel,raster[y*width+x]);
                 }
@@ -202,7 +213,7 @@ struct Clouds {
               }
             }
             });
-            cached_key=std::move(key);cached_outline=outline;
+            cached_key=std::move(key);cached_outline=outline;cached_art=art;
         }
         if(rebuild || tint!=lighting.tint) {composed=lighting.Apply(tint);dirty=true;}
         prepared.positions={map.left,map.top,z,map.right,map.top,z,map.left,map.bottom,z,map.right,map.bottom,z};

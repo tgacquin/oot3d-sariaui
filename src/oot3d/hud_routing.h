@@ -35,7 +35,7 @@ inline RoutedMesh latest_main_mesh{};
 inline RoutedMesh LatestMainMesh() {std::scoped_lock lock{routing_mutex};return latest_main_mesh;}
 inline std::array<RoutedMesh,32> timer_meshes{};
 inline unsigned timer_cursor{};
-enum class NumberKind { Ammo, Score, Skulltula };
+enum class NumberKind { Ammo, Score, Skulltula, DungeonKeys };
 struct NumberMesh {RoutedMesh mesh;NumberKind kind;};
 inline std::array<NumberMesh,64> number_meshes{};
 inline unsigned number_cursor{};
@@ -67,16 +67,19 @@ inline std::uint64_t HashWord(std::uint64_t hash, std::uint32_t word) {
     return (hash ^ word) * 1099511628211ULL;
 }
 constexpr std::uint64_t HashStart = 14695981039346656037ULL;
-template<class G> RoutedMesh IdentifyGeometry(const G& g) {
-    if(!g.count)return {};
+template<class G> RoutedMesh IdentifyGeometry(const G& g,unsigned quads) {
+    if(!g.count || quads>g.positions.size()/12)return {};
     auto hash=HashStart;
     const auto add=[&](const auto& a){for(float f:a)hash=HashWord(hash,std::bit_cast<std::uint32_t>(f));};
-    // GuestUI uploads its full fixed-capacity arrays, including empty quads.
-    add(g.positions);add(g.uvs);const auto geometry=hash;add(g.colors);
-    return {hash,unsigned(g.positions.size()/12),true,geometry};
+    // Hash exactly the quads drawn by GuestUI, including padding only for fixed-size draws.
+    add(std::span{g.positions}.first(quads*12));
+    add(std::span{g.uvs}.first(quads*8));
+    const auto geometry=hash;
+    add(std::span{g.colors}.first(quads*16));
+    return {hash,quads,true,geometry};
 }
 template<class G> void PublishNumberGeometry(const G& g,NumberKind kind) {
-    PublishNumberMesh(IdentifyGeometry(g),kind);
+    PublishNumberMesh(IdentifyGeometry(g,unsigned(g.positions.size()/12)),kind);
 }
 inline void PublishMesh(RoutedMesh mesh) {
     std::scoped_lock lock{routing_mutex};

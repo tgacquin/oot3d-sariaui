@@ -69,6 +69,30 @@ template<class M> bool GameplayReady(M& m,U32 play) {
         return false;
     return Zero(m,play+0x5c2c,0xff00) && Zero(m,play+0x7f10,0xff0000);
 }
+constexpr U32 Message=0x5c1878;
+// Hazard warnings (2d7bec) and the Gossip Stone clock (1223a8) open a
+// textbox without a speaker. 4c0be8 stores that actor at +fa0. Check the
+// live cutscene/player state too, since scripted messages can also lack one.
+template<class M> bool PlayablePrompt(M& m,U32 play) {
+    const U32 state=m.Read(Message+0xf38).value_or(0)&255;
+    // Native close (2e9a1c) keeps state 14 until 2cd030 clears it. The
+    // HUD still checks for nonzero state and would skip A during that gap.
+    if(!state || state>14 || m.Read(Message)!=0x4ed0a0 || m.Read(Message+8)!=play ||
+       !(m.Read(Message+0xc).value_or(0)&255) || m.Read(Message+0xfa0)!=0 ||
+       !GameplayReady(m,play) || !Zero(m,play+0x22a0,255))return false;
+    const U32 player=m.Read(play+0x20ac).value_or(0);
+    if(!TitleScreen::Pointer(player,0x174c))return false;
+    const auto flags=m.Read(player+0x1710);
+    if(!flags || (*flags&0x80))return false;
+    // Both token pickup paths (3ad2e8, 3adddc) briefly freeze Link.
+    // 2cd30c selects B5 in place of B4 after the first token.
+    const U32 id=m.Read(Message+0xf40).value_or(0);
+    if(id==0xb4 || id==0xb5)return true;
+    // 37577c / 36a7a0: exclude other pickups, player cutscenes and talk.
+    return !(*flags&0x20000041) &&
+        Zero(m,player+0x12bc,255) && Zero(m,player+0x1728,0x00800000) &&
+        (m.Read(player+0x1748).value_or(0x400)&0xff00)!=0x400;
+}
 struct State {
     float action_opacity=0,opacity=0,progress=0;
     bool override_alpha=false,initialized=false;

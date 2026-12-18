@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 #include "oot3d/title_hooks.h"
+#include <vector>
 
 namespace OOT3D::CameraClearance {
 using U32=std::uint32_t;
 using Vec=std::array<float,3>;
+constexpr float ContactMargin=.75f;
 inline Vec Add(Vec a,Vec b) {for(unsigned i=0;i<3;++i)a[i]+=b[i];return a;}
 inline Vec Mul(Vec a,float s) {for(auto& x:a)x*=s;return a;}
 inline float Dot(Vec a,Vec b) {return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
@@ -41,13 +43,89 @@ struct Frustum {
         const float support=std::min(0.f,-near*Dot(normal,back)-half_width*std::abs(Dot(normal,right))-
                                        half_height*std::abs(Dot(normal,up)));
         const float slope=Dot(normal,back);
-        const float base=Dot(normal,Add(at,Mul(point,-1)))+support-.75f;
+        const float base=Dot(normal,Add(at,Mul(point,-1)))+support-ContactMargin;
         // A plane behind the pivot can also impose a minimum distance. Keep
         // that bound so a later wall cannot pull the view through this plane.
         if(minimum && slope>.0001f)*minimum=std::max(*minimum,-base/slope);
         if(slope>=-.0001f)return base+slope*previous>=0?previous:-1.f;
         const float bound=base/-slope;
         return bound>=near+1?std::min(previous,bound):-1.f;
+    }
+};
+
+// Static floors that support actors but are transparent to the native camera.
+// Cache only this subset of the current collision mesh, never guest pointers
+// to mutable actor geometry. The scene may reuse the same arena after a warp.
+struct IgnoredFloors {
+    struct Triangle {
+        Vec a,b,c,normal;
+        bool Crosses(Vec from,Vec end,float height) const {
+            const float finish=Dot(normal,Add(end,Mul(a,-1)))-ContactMargin;
+            if(finish>=0)return false;
+            const Vec hit=Add(from,Mul(Add(end,Mul(from,-1)),height/(height-finish)));
+            // Upward winding. Include shared edges, but never extend a floor
+            // across an opening or a drop beside it.
+            const auto inside=[&](Vec p,Vec q) {
+                return (q[2]-p[2])*(hit[0]-p[0]) >= (q[0]-p[0])*(hit[2]-p[2]);
+            };
+            return inside(a,b) && inside(b,c) && inside(c,a);
+        }
+    };
+    std::vector<Triangle> floors;
+    std::array<U32,6> key{};
+
+    template<class M> void Load(M& m,U32 play,U32 epoch) {
+        // Camera_BGCheckInfo uses play+0xa98. The static line test at
+        // 0x2bded8 reads the runtime header, 20-byte polygons and Vec3s list.
+        const U32 header=TitleScreen::Pointer(play,0xa9c)?m.Read(play+0xa98).value_or(0):0;
+        if(!TitleScreen::Pointer(header,32)) {floors.clear();key={};return;}
+        const U32 counts=m.Read(header+12).value_or(0),nv=counts&0xffff,np=counts>>16;
+        const U32 vertices=m.Read(header+24).value_or(0),polys=m.Read(header+28).value_or(0);
+        const std::array next{epoch,m.Read(play+0x104).value_or(0),header,counts,vertices,polys};
+        if(next==key)return;
+        floors.clear();key={};
+        if(!nv || nv>8192 || !np || np>32767 || !TitleScreen::Pointer(vertices,nv*6) ||
+           !TitleScreen::Pointer(polys,np*20))return;
+        for(U32 i=0;i<np;++i) {
+            const U32 poly=polys+i*20;
+            const auto first=m.Read(poly);
+            if(!first) {floors.clear();return;}
+            // Vertex A bits 13 and 14 exclude camera and actor collision.
+            if(((*first>>16)&0x6000)!=0x2000)continue;
+            const auto yz=m.Read(poly+12),bc=m.Read(poly+4);
+            if(!yz || !bc) {floors.clear();return;}
+            if(std::int16_t(*yz)<=16383)continue; // native floor threshold, normal.y > 0.5
+            const std::array indices{(*first>>16)&0x1fffu,*bc&0x1fffu,(*bc>>16)&0x1fffu};
+            std::array<Vec,3> v;
+            for(unsigned j=0;j<3;++j) {
+                if(indices[j]>=nv) {floors.clear();return;}
+                const U32 addr=vertices+indices[j]*6;
+                const auto lo=m.Read(addr&~3u),hi=m.Read((addr&~3u)+4);
+                if(!lo || !hi) {floors.clear();return;}
+                const auto xyz=(std::uint64_t{*lo} | (std::uint64_t{*hi}<<32))>>((addr&2)*8);
+                for(unsigned k=0;k<3;++k)v[j][k]=float(std::int16_t(xyz>>(16*k)));
+            }
+            const auto& [a,b,c]=v;
+            const Vec normal=Cross(Add(b,Mul(a,-1)),Add(c,Mul(a,-1)));
+            const float length=std::sqrt(Dot(normal,normal));
+            if(normal[1]>length*.5f)floors.push_back({a,b,c,Mul(normal,1/length)});
+        }
+        key=next;
+    }
+
+    float Limit(const Frustum& f,float radius) const {
+        if(floors.empty())return radius;
+        const std::array ends{f.eye,f.Corner(0),f.Corner(1),f.Corner(2),f.Corner(3)};
+        for(const auto& floor:floors) {
+            const float height=Dot(floor.normal,Add(f.at,Mul(floor.a,-1)))-ContactMargin;
+            if(height<=0)continue;
+            for(const auto end:ends)if(floor.Crosses(f.at,end,height)) {
+                const float limit=f.Limit(floor.a,floor.normal,radius);
+                if(limit>=f.near+1)radius=limit;
+                break;
+            }
+        }
+        return radius;
     }
 };
 
@@ -84,7 +162,7 @@ template<class M,class R> void Query(M& m,R& r,const Frustum& f,U32 continuation
 }
 template<class M,class R,class F> bool Begin(M& m,R& r,F& fp,U32 flags,U32 fpscr,U32 cam,
                                            float near,float fov,float aspect,U32 epoch,U32 continuation,
-                                           U32 requested_eye=0) {
+                                           IgnoredFloors& floors,U32 requested_eye=0) {
     const U32 original=r[13];Vec at,eye;
     if(!TitleScreen::ReadFloats(m,requested_eye?requested_eye:original,eye) ||
        !TitleScreen::ReadFloats(m,original+0x28,at))return false;
@@ -102,10 +180,14 @@ template<class M,class R,class F> bool Begin(M& m,R& r,F& fp,U32 flags,U32 fpscr
     Put(m,sp+0x40,at);Put(m,sp+0x4c,eye);
     m.Write(sp+0x58,std::bit_cast<U32>(near));m.Write(sp+0x5c,std::bit_cast<U32>(fov));
     m.Write(sp+0x60,std::bit_cast<U32>(aspect));
-    m.Write(sp+0x64,std::bit_cast<U32>(f->radius-(requested_eye?1.f:0.f)));
+    const float radius=f->radius-(requested_eye?1.f:0.f);
+    const U32 play=m.Read(cam+0xd4).value_or(0);
+    floors.Load(m,play,epoch);
+    const float bound=floors.Limit(*f,radius);
+    m.Write(sp+0x64,std::bit_cast<U32>(bound));
     m.Write(sp+0x68,0);m.Write(sp+0x6c,epoch);
     m.Write(sp+0x1b8,std::bit_cast<U32>(near+1));
-    m.Write(sp+0x1bc,requested_eye?RequestedRay:0);
+    m.Write(sp+0x1bc,requested_eye?(bound<radius?RequestedContact:RequestedRay):0);
     Contact(m,sp,*f,original);
     r[13]=sp;Query(m,r,*f,continuation);return true;
 }

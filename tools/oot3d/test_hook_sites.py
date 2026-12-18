@@ -8,6 +8,11 @@ import check_hook_sites as hooks
 
 
 class HookSiteChecks(unittest.TestCase):
+    def test_map_lookup_in_both_builds(self):
+        for mode in ('dev', 'player'):
+            self.assertEqual(hooks.audit(hooks.ROOT, mode)[0x2f08f4],
+                             ['WorldMapNavigation::Lookup.pc'])
+
     def test_original_kakariko_collision(self):
         original_source = hooks.source
 

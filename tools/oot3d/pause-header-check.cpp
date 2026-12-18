@@ -113,10 +113,13 @@ int main(int argc,char** argv) {
                 const float t=uv[q*8+i*2+1]*256-.5f;
                 assert(u>=192 && u<=255 && t>=16 && t<=255);
             }
-            assert(uv[q*8+1]==255.5f/256);
-            if(std::abs(width-TileWidth)<.001f)assert(uv[q*8+5]==16.5f/256);
-            else assert(std::abs(uv[q*8+5]-(1-(1.f-.0625f)*width/TileWidth))<.00001f);
-            if(q)assert(v[q*12]==v[(q-1)*12+6]); // Adjacent tiles, no gaps/overlaps.
+            const float start=q%2?20.5f:251.5f, end=q%2?251.5f:20.5f;
+            assert(uv[q*8+1]==start/256);
+            assert(std::abs(uv[q*8+5]-std::lerp(start,end,width/TileWidth)/256)<.00001f);
+            if(q) {
+                assert(v[q*12]==v[(q-1)*12+6]);
+                for(unsigned i=0;i<4;++i)assert(uv[q*8+i]==uv[q*8-4+i]);
+            }
         }
     }
     PauseMenu::Layout layout{};layout.header_y=60;layout[PauseMenu::Titles]={37,85,1.5f};
@@ -151,6 +154,21 @@ int main(int argc,char** argv) {
     m.words[0x54ac4c]=0x01000000;m.words[PauseMenu::UI+0xc]=play;m.words[play+0x100]=3;
     m.words[PauseMenu::UI+0x14]=1;m.words[PauseMenu::UI+0x20]=0;m.words[PauseMenu::UI+0x24]=1;
     Hook hook;
+    {
+        const auto original=m.words;
+        m.words[0x5066f8+0x34]=0; m.words[0x50446c+0x18]=0;
+        for (unsigned dungeon : {0u,1u}) for (unsigned unknown : {0u,1u}) {
+            m.words[0x4fda6c+0x50]=dungeon; m.words[0x506cb0+0x5c]=unknown;
+            const bool frozen=unknown && !dungeon;
+            assert(PauseMenu::UnavailableMap(m)==frozen);
+            std::array<U32,16> r{}; r[15]=BackdropSite.pc+4;
+            hook.Backdrop(m,r,true);
+            assert(r[15]==(frozen ? BackdropSite.pc+4 : 0x3339e8));
+        }
+        m.words[0x4fda6c+0x50]=0; m.words[0x5066f8+0x34]=1;
+        assert(!PauseMenu::UnavailableMap(m));
+        m.words=original;
+    }
     // The map's backdrop must not precede its contents. Native preparation
     // has pause active with the open byte still zero, so Closing alone cannot
     // distinguish these opening frames from a real exit.

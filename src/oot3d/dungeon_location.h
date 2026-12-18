@@ -26,8 +26,8 @@ inline PaperGeometry Paper(const PauseMenu::Layout& l,float alpha,float rise) {
 }
 inline TitleGeometry Title(const PauseMenu::Layout& l,unsigned index,float alpha,float rise) {
     TitleGeometry g;if(index>=Titles.size())return g;
-    g.Add(72,186,256,32,.5f/Width,(Height-index*32-.5f)/Height,
-          255.5f/Width,(Height-index*32-31.5f)/Height);
+    g.Add(72,186,256,32,.5f/Width,(Height-.5f)/Height,
+          255.5f/Width,.5f/Height);
     return Pose(g,l[PauseMenu::DungeonLocationTitle],alpha,rise);
 }
 template<class M> std::optional<unsigned> Current(M& m) {

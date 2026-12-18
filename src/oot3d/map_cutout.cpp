@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include "oot3d/presentation_asset.h"
+#include "oot3d/player_mode.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -11,8 +12,9 @@
 
 namespace OOT3D::MapFrame {
 static QString Path() {
-    return QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir))+
-        QStringLiteral("oot3d-map-cutout.json");
+    const auto config = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir));
+    return ReleaseDefaults::EditorDirectory(config, IsPlayerBuild()) +
+        QStringLiteral("/oot3d-map-cutout.json");
 }
 bool ApplyCutout(const Cutout& c) {
     const auto source=GetSource();

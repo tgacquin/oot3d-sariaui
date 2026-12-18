@@ -124,6 +124,7 @@ void RasterizerCache<T>::TickFrame() {
         }
 #ifdef ENABLE_OOT3D_PRESENTATION
         custom_tex_manager.RefreshNumberAtlases(use_custom_textures);
+        custom_tex_manager.RefreshCloudAtlas(use_custom_textures);
 #endif
         UnregisterAll();
     }

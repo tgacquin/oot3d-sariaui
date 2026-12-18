@@ -652,15 +652,18 @@ int main(int argc,char** argv) {
         B::Hook draw;draw.active=true;draw.stage=B::Hook::Stage::Native;draw.pane=210;draw.timer_opacity=.5f;
         constexpr U32 p=0x8c0000,foreground=p+0x100,shadow=p+0x500,renderer=0x8d0000,alpha=0x8d0400;
         e.Write(B::NativeLayout+0x418+4*210,p);e.Write(p+0x64,foreground);e.Write(p+0x68,shadow);
-        for(bool enabled:{false,true})for(bool timer:{false,true}) {
+        for(bool enabled:{false,true})for(bool timer:{false,true})for(unsigned mask:{0u,1u,2u,3u}) {
+            OOT3D::HDFont::custom_number_atlases=mask;
             auto hd=original_hd;hd.hd_numbers=enabled;hd.hd_timer_numbers=timer;
             OOT3D::HUD::SetLayout(hd,false);
             for(auto model:{foreground,shadow}) {
                 e.Write(renderer+0x354,model);e.Write(alpha,std::bit_cast<U32>(.8f));
                 draw.DrawMaterial(e,renderer,alpha);
-                assert(std::bit_cast<float>(*e.Read(alpha))==(enabled && timer && model==shadow?0.f:.4f));
+                const bool hide_shadow=enabled && timer && !(mask&2) && model==shadow;
+                assert(std::bit_cast<float>(*e.Read(alpha))==(hide_shadow?0.f:.4f));
             }
         }
+        OOT3D::HDFont::custom_number_atlases=0;
         OOT3D::HUD::SetLayout(original_hd,false);e.bytes=previous_bytes;
     }
     std::cout<<"Death Save/Continue: immediate native callbacks, sound continuation and ABI passed. Boss Challenge: native selection equals selection+Battle for all nine choices; Cancel/B, ABI, code guards, routing, both grids and touch mapping passed\n";

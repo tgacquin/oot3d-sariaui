@@ -19,9 +19,11 @@ int main(int argc,char** argv) {
         const auto path=D::Archives[i];
         const auto b=Read(root+"/scene/"+std::string(path.begin(),path.end()));
         assert(D::LoadTitle(*image,i,b));assert(!D::LoadTitle(*image,i,std::span(b).first(24)));
+        // Each subtexture must retain the exact bytes that a cartridge texture dump hashes.
+        const auto* first=reinterpret_cast<const std::uint8_t*>(image->titles.data()+i*D::TitleWords);
+        assert(std::search(b.begin(),b.end(),first,first+D::TitleWords*4)!=b.end());
         unsigned visible=0;
-        for(unsigned y=0;y<32;++y)for(unsigned x=0;x<256;++x)
-            visible+=(image->titles[D::Tiled(x,i*32+y)]&255)>0;
+        for(unsigned j=0;j<D::TitleWords*4;j+=2)visible+=first[j]!=0;
         assert(visible>100);
     }
     assert(image->available==4095);
@@ -34,8 +36,8 @@ int main(int argc,char** argv) {
     assert(p.uvs[0]==p.uvs[10] && p.uvs[2]==p.uvs[8]);
     for(unsigned i=0;i<D::Archives.size();++i) {
         const auto t=D::Title(l,i,1,0);assert(t.count==1);
-        assert(unsigned((1-t.uvs[1])*D::Height)==i*32);
-        assert(unsigned((1-t.uvs[5])*D::Height)==i*32+31);
+        assert(unsigned((1-t.uvs[1])*D::Height)==0);
+        assert(unsigned((1-t.uvs[5])*D::Height)==31);
         assert(t.positions[0]==72 && t.positions[1]==186);
     }
     auto edited=l;edited[PauseMenu::DungeonLocationPaper]={23,-14,.7f};

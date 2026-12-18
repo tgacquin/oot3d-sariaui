@@ -5,12 +5,15 @@
 #pragma once
 
 #include <list>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
 #include "common/thread_worker.h"
 #include "video_core/custom_textures/material.h"
 #include "video_core/rasterizer_interface.h"
+
+namespace OOT3D::WorldMap::Pack { struct CloudAtlas; }
 
 namespace Core {
 class System;
@@ -45,6 +48,14 @@ public:
     // Register the game's packed and legacy decoded hashes before the first HUD update.
     static std::array<u64,2> AtlasHashes(const SurfaceParams& params, std::span<u8> pixels,
                                               std::vector<u8>& decoded);
+    using TextureHashes = std::array<u64, 2>; // Legacy decoded and native packed bytes.
+    struct MenuTexture {
+        TextureHashes hashes;
+        std::optional<TextureHashes> fallback{};
+    };
+    void SetMenuTextures(std::vector<MenuTexture> textures);
+    void SetCloudAtlas(std::shared_ptr<OOT3D::WorldMap::Pack::CloudAtlas> atlas);
+    void RefreshCloudAtlas(bool enabled);
     Material* FindAtlas(const std::array<u64,2>& hashes) const;
     void PrefetchAtlas(Material& material);
     void RegisterNumberAtlas(unsigned atlas, const SurfaceParams& params, std::span<u8> pixels);
@@ -100,6 +111,10 @@ private:
     std::list<AsyncUpload> async_uploads;
     std::unique_ptr<Common::ThreadWorker> workers;
 #ifdef ENABLE_OOT3D_PRESENTATION
+    void PrepareMenuTextures();
+    std::shared_ptr<OOT3D::WorldMap::Pack::CloudAtlas> cloud_atlas;
+    bool cloud_decode_queued{};
+    std::vector<MenuTexture> menu_textures;
     std::array<std::array<u64, 2>, 2> number_atlas_hashes{};
 #endif
     bool textures_loaded{false};

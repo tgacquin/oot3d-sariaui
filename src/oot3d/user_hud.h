@@ -37,11 +37,13 @@ struct Padding {
 };
 struct Layout : std::array<Adjustment, Count>, Padding {
     float overall_scale=1;
+    bool bounce_rupees=false;
     float overall_opacity=1,minimap_opacity=1;
     float button_x=0,button_y=0,button_scale=0;
     static constexpr float MaxCounterDistance=64;
     float counter_distance_offset=0; // Relative to the authored row distance, before scaling.
     float heart_spacing=0; // Extra spacing relative to the authored heart row.
+    bool heart_outlines=true;
     // Zero inherits the authored magic dimensions; width is a relative factor.
     float magic_height=0,magic_outer_thickness=0,magic_width=1;
 };
@@ -108,6 +110,13 @@ inline void SetLayout(Layout value,bool save=true) {
     value.left=std::clamp(value.left,-SidePaddingLimit,SidePaddingLimit);
     value.right=std::clamp(value.right,-SidePaddingLimit,SidePaddingLimit);
     std::scoped_lock lock{mutex};layout=value;if(save)dirty=true;
+}
+inline void SetHeartOutlines(bool enabled) {
+    std::scoped_lock lock{mutex};
+    if(layout.heart_outlines != enabled) {
+        layout.heart_outlines=enabled;
+        dirty=true;
+    }
 }
 inline float Factor(const Adjustment& a) {return 1.f+a.scale/100.f;}
 template<class Pose> Pose Apply(Pose p,const Adjustment& a,float maximum_scale=3.f) {

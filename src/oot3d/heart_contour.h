@@ -43,7 +43,7 @@ template<class V> bool PrepareContourQuad(V* v,float left,float right,float top,
     return true;
 }
 
-template<class V> bool PrepareRupeeContour(V* quad,const SpriteContour& s) {
+template<class V> bool PrepareCounterIconContour(V* quad,const SpriteContour& s) {
     if(!s.enabled || s.opacity<=0)return false;
     return PrepareContourQuad(quad,std::min(0.f,s.x-s.width),std::max(0.f,s.x+s.width),
                               std::min(0.f,s.y-s.height),std::max(0.f,s.y+s.height),-.375f);

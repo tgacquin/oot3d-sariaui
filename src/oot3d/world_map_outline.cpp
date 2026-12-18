@@ -3,6 +3,7 @@
 #include "common/file_util.h"
 #include <QFile>
 #include "oot3d/presentation_asset.h"
+#include "oot3d/player_mode.h"
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,8 +11,9 @@
 
 namespace OOT3D::WorldMap {
 static QString Path() {
-    return QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir))+
-        QStringLiteral("oot3d-world-map-outline.json");
+    const auto config = QString::fromStdString(FileUtil::GetUserPath(FileUtil::UserPath::ConfigDir));
+    return ReleaseDefaults::EditorDirectory(config, IsPlayerBuild()) +
+        QStringLiteral("/oot3d-world-map-outline.json");
 }
 bool ApplyOutline(const Outline& value) {
     if(!Valid(value))return false;

@@ -310,7 +310,10 @@ int main(int argc,char** argv) {
         PauseMenu::SetLayout(PauseMenu::Layout{},false);
         ArrowHook arrow;r=saved;r[0]=popup;const auto native=r;
         const auto before=m.words;
-        assert(arrow.NativeDraw(m,r,true) && arrow.geometry.count==8);
+        assert(arrow.NativeDraw(m,r,true) && arrow.geometry.count==9);
+        // Offset shadow interior and bottom feather share an edge and opacity.
+        assert(arrow.geometry.positions[8*12+1]==arrow.geometry.positions[2*12+4]);
+        assert(arrow.geometry.colors[8*16+3]==arrow.geometry.colors[2*16+3]);
         assert(m.words==before); // Geometry uses published positions without mutating native meshes.
         assert(arrow.geometry.uvs[24]<arrow.geometry.uvs[26]); // Top gradient points outward.
         assert(arrow.geometry.colors[4*16+3]>0 && arrow.geometry.colors[4*16+7]==0);

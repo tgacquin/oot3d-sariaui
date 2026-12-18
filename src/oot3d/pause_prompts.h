@@ -256,7 +256,7 @@ struct TradeFade {
     }
 };
 inline Pair MakeGeometry(const Layout& layout,const Assets& assets,Page page=Page::Items,
-                         float navigation_y=0,bool gear_equippable=true,bool navigation_enabled=true,bool arrow_chooser=false,bool fit_to_screen=true) {
+                         float navigation_y=0,bool gear_equippable=true,bool navigation_enabled=true,bool arrow_chooser=false,bool fit_to_screen=true,bool map_controls=true) {
     Pair out;
     if(!layout.enabled || !std::isfinite(layout.scale) || layout.scale<.1f || layout.scale>4 ||
        !std::isfinite(layout.icon_scale) || layout.icon_scale<.1f || layout.icon_scale>4 ||
@@ -273,7 +273,8 @@ inline Pair MakeGeometry(const Layout& layout,const Assets& assets,Page page=Pag
     // Items/Gear use the shared row; Map prompts keep independent positions.
     // Keep emission order stable; visual order is Change tab, A, B, ZL, ZR.
     constexpr std::array item_rows{Choose,Return,EquipI,EquipII,ChangeTab};
-    for(unsigned line=0;line<(map_page?2u:item_rows.size());++line) {
+    const auto row_count=map_page?(map_controls?2u:0u):item_rows.size();
+    for(unsigned line=0;line<row_count;++line) {
         const unsigned i=map_page?MapMove+line:item_rows[line];
         const auto& p=layout.prompts[i];
         if((!map_page && !row_valid) || !Valid(p.group) || !Valid(p.button) || assets.widths[i]<4 ||
@@ -406,6 +407,19 @@ inline Pair MakeGeometry(const Layout& layout,const Assets& assets,Page page=Pag
     }
     if(fit_to_screen)KeepOnScreen(out,navigation_icons,navigation_text);
     return out;
+}
+inline float MapNavigationCenterY() {
+    const auto layout=GetLayout();
+    if(const auto image=GetAssets()) {
+        const auto pair=MakeGeometry(layout,*image,Page::Map,0,true,true,false,true,false);
+        if(pair.icons.count) {
+            const auto& p=pair.icons.positions;
+            return (p[1]+p[7])*.5f;
+        }
+    }
+    const auto& nav=layout.prompts[MapToItems];
+    const float y=154+nav.group.y+(8+nav.button.y)*nav.group.scale*layout.scale;
+    return std::isfinite(y)?std::clamp(y,2.f,238.f):120.f;
 }
 constexpr unsigned NavigationShadowSize=128;
 using NavigationShadowPixels=std::array<U32,NavigationShadowSize*NavigationShadowSize>;
@@ -567,11 +581,12 @@ struct Hook {
                 SaveMenu::OptionsActive(m));
             source=m.Read(SaveMenu::Owner+4).value_or(0);
         } else {
-            if(page==Page::Map)
+            const bool map_controls=page!=Page::Map || !PauseMenu::UnavailableMap(m);
+            if(page==Page::Map && map_controls)
                 corner_geometry=MapPromptCorner(PauseMenu::DungeonPage(m)?
                     PauseMenu::GetLayout().dungeon_prompt_vignette:PauseMenu::GetLayout().world_prompt_vignette,
                     Widescreen::Active()?240*Widescreen::Aspect:400);
-            geometry=MakeGeometry(layout,*image,page,bob,GearEquippable(m),!BossChallenge::InBattle(m),PauseMenu::ArrowChooserOpen(m));
+            geometry=MakeGeometry(layout,*image,page,bob,GearEquippable(m),!BossChallenge::InBattle(m),PauseMenu::ArrowChooserOpen(m),true,map_controls);
             const auto backdrop=MakeNavigationShadow(layout,*image,page);
             if(backdrop.count && shadow_texture.Prepare(m,shadow,layout.map_navigation_shadow.softness))
                 shadow.Begin(m,r,entry,backdrop,shadow_texture.pixels,source);

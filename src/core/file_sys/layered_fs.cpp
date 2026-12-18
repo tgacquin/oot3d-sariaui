@@ -15,6 +15,8 @@
 #include "core/file_sys/layered_fs.h"
 #include "core/file_sys/patch.h"
 #ifdef ENABLE_OOT3D_PRESENTATION
+#include "oot3d/audio_settings.h"
+#include "oot3d/menu_sounds.h"
 #include "oot3d/message_patch.h"
 #include "oot3d/fast_loading.h"
 #include "oot3d/randomizer/data.h"
@@ -84,6 +86,28 @@ void LayeredFS::Load() {
         LoadRelocations();
         LoadExtRelocations();
         ApplyPresentationText();
+#ifdef ENABLE_OOT3D_PRESENTATION
+        if (OOT3D::Region::Supported(program_id)) {
+            OOT3D::AudioSettings::short_menu_cues_ready = false;
+            const auto bank = file_path_map.find("/sound/QueenSound.bcsar");
+            if (bank != file_path_map.end() && OOT3D::AudioSettings::short_menu_sounds) {
+                auto& sound = bank->second->relocation;
+                // Explicit sound mods take precedence over the built-in option.
+                if (sound.type == 0 && sound.size && sound.size <= 8 * 1024 * 1024) {
+                    std::vector<u8> bytes(sound.size);
+                    if (romfs->ReadFile(sound.original_offset, bytes.size(), bytes.data()) == bytes.size() &&
+                        OOT3D::MenuSounds::Shorten(bytes)) {
+                        sound.type = 2;
+                        sound.size = bytes.size();
+                        sound.patched_file = std::move(bytes);
+                        OOT3D::AudioSettings::short_menu_cues_ready = true;
+                    } else {
+                        LOG_WARNING(Service_FS, "OoT3D menu sounds unchanged, unknown sound archive");
+                    }
+                }
+            }
+        }
+#endif
     }
 
 #ifdef ENABLE_OOT3D_PRESENTATION

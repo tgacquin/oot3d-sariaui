@@ -23,6 +23,7 @@
 #include "oot3d/overlay.h"
 #include "oot3d/randomizer/activity.h"
 #include "oot3d/hd_font.h"
+#include "oot3d/hd_text_config.h"
 #include "oot3d/hud_routing.h"
 #include "oot3d/hd_overlay_font.h"
 #include "oot3d/graphics_memory_diagnostics.h"
@@ -64,6 +65,9 @@
 #include "oot3d/textbox_layout.h"
 #include "oot3d/texture_inspector.h"
 #include "oot3d/texture_picker.h"
+#ifndef ENABLE_OOT3D_PLAYER_MODE
+#include "oot3d/dev_movement.h"
+#endif
 #include "oot3d/qol.h"
 #include "oot3d/ui_language.h"
 #include "oot3d/difficulty.h"
@@ -150,6 +154,82 @@ static bool DrawAimToggle(PlayerDefaultsDraft* defaults,const char* label,const 
     }
     return value;
 }
+
+static void DrawHDText(PlayerDefaultsDraft* defaults) {
+    using namespace HDText;
+    if (!ImGui::CollapsingHeader("HD Text")) return;
+    ImGui::PushID("HD Text");
+    bool on=defaults ? defaults->value("HDText/enabled",true).toBool() : master.load();
+    bool packs=defaults ? defaults->value("HDText/prefer_custom_textures",true).toBool() : prefer_pack.load();
+    bool changed=false;
+    if (ImGui::Checkbox("Enable HD text",&on)) {
+        if (defaults) defaults->setValue("HDText/enabled",on);
+        else {master=on; changed=true;}
+    }
+    ImGui::BeginDisabled(!on);
+    int resolution = defaults ? ReadResolution(*defaults) : resolution_index.load();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.f);
+    if (ImGui::Combo("HD text resolution", &resolution, "1×\0" "1.5×\0" "2×\0" "3×\0" "4×\0")) {
+        if (defaults) defaults->setValue("HDText/resolution", Resolutions[resolution]);
+        else resolution_index = resolution;
+        changed = true;
+    }
+    if (ImGui::Checkbox("Allow custom textures to override HD text",&packs)) {
+        if (defaults) defaults->setValue("HDText/prefer_custom_textures",packs);
+        else prefer_pack=packs;
+        changed=true;
+    }
+    ImGui::SeparatorText("Apply HD text to");
+    ImGui::Indent();
+    unsigned mask=defaults ? Mask(*defaults) : categories.load();
+    for (int i=0;i<Count;++i) {
+        if (!(All & (1u << i))) continue;
+        ImGui::PushID(i);
+        bool checked=(mask & (1u<<i))!=0;
+        if (i==Numbers) {
+            checked=defaults ? defaults->value("HDNumbers/enabled",true).toBool()
+                             : UserHUD::HDNumbers(HUD::GetLayout().hd_numbers);
+        }
+        if (ImGui::Checkbox(labels[i],&checked)) {
+            if (i==Numbers) {
+                if (defaults) defaults->setValue("HDNumbers/enabled",checked);
+                else { UserHUD::hd_numbers_override=int(checked); UserHUD::dirty=true; }
+            } else {
+                if (checked) mask|=1u<<i;
+                else mask&=~(1u<<i);
+                if (defaults) SaveMask(*defaults,mask);
+                else categories=mask;
+            }
+            changed=true;
+        }
+        ImGui::PopID();
+    }
+    ImGui::Unindent();
+    ImGui::EndDisabled();
+    ImGui::PopID();
+    if (changed && !defaults) { Apply(); dirty=true; }
+}
+
+#ifndef ENABLE_OOT3D_PLAYER_MODE
+static void DrawHDTextStyle() {
+    using namespace HDText;
+    if (!ImGui::TreeNode("HD Text style")) return;
+    int style = weight.load() - 1;
+    bool changed = ImGui::Combo("Weight", &style, "HD Thin\0HD Heavy\0");
+    if (changed) weight = style + 1;
+    ImGui::SeparatorText("Border thickness");
+    for (int i = 1; i < Count; ++i) {
+        if (!(All & (1u << i))) continue;
+        float border = borders[i].load() * .1f;
+        if (ImGui::SliderFloat(labels[i], &border, 0, 4, "%.1f px", ImGuiSliderFlags_AlwaysClamp)) {
+            borders[i] = int(std::lround(border * 10));
+            changed = true;
+        }
+    }
+    ImGui::TreePop();
+    if (changed) { Apply(); dirty = true; }
+}
+#endif
 
 static void DrawFirstPersonAimSettings(PlayerDefaultsDraft* defaults) {
     namespace Aim=FirstPersonAim;
@@ -778,15 +858,22 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     }
                     if(ImGui::IsItemHovered())
                         ImGui::SetTooltip("Spreads light from bright sky across nearby silhouettes.");
-                    if((!player || defaults) && bloom) {
-                        int intensity=defaults ? defaults->value("Graphics/bloom_intensity",55).toInt() : PlayerGraphics::bloom_intensity.load();
-                        if(ImGui::SliderInt("Bloom intensity",&intensity,0,100,"%d%%",ImGuiSliderFlags_AlwaysClamp)) {
+                    if(bloom) {
+                        int intensity=defaults ? defaults->value("Graphics/bloom_intensity",PlayerGraphics::DefaultBloomIntensity).toInt()
+                                               : PlayerGraphics::bloom_intensity.load();
+                        int level=PlayerGraphics::BloomLevel(intensity);
+                        // Keep the exact percentage of older profiles until the slider is moved.
+                        if(ImGui::SliderInt("##Bloom intensity",&level,0,PlayerGraphics::MaxBloomLevel,
+                                            "%d / 10",ImGuiSliderFlags_AlwaysClamp)) {
+                            intensity=PlayerGraphics::BloomPercent(level);
                             if(defaults) defaults->setValue("Graphics/bloom_intensity",intensity);
                             else {
                                 PlayerGraphics::bloom_intensity=intensity;
                                 PlayerGraphics::bloom_dirty=true;
                             }
                         }
+                        ImGui::SameLine();
+                        ImGui::Text("Bloom intensity (%d%%)",intensity);
                     }
                     if(!player && !defaults) {
                         const auto remaining=BloomCapture::start.load()+BloomCapture::Duration-BloomCapture::Now();
@@ -821,20 +908,6 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             ActorDrawDistance::dirty=true;
                         }
                     }
-                    int font_mode = defaults ? defaults->value("Graphics/font_mode",1).toInt() : HDFont::CurrentMode();
-                    if (ImGui::Combo("Font", &font_mode, "Original\0HD Thin\0HD Heavy\0")) {
-                        if(defaults) defaults->setValue("Graphics/font_mode",font_mode);
-                        else {
-                            HDFont::SetMode(font_mode);
-                            HDFont::dirty.store(true);
-                        }
-                    }
-                    if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("Original uses the game's lettering. HD Thin and HD Heavy use\nour redrawn lettering at 4x resolution, including the keyboard\nand custom button prompts. Spacing, colors and animations stay the same.\nBoth HD styles include HD date/time lettering.");
-                    if (!player && font_mode!=HDFont::Original)
-                        ImGui::TextDisabled("Font uploads: %u | HD draws: %u | Glyphs redrawn: %u",
-                            HDFont::registrations.load(), HDFont::replacements.load(),
-                            HDFont::redrawn_glyphs.load());
                     if(!player) {
                         bool wide = Widescreen::enabled.load();
                         if (ImGui::Checkbox("16:9 widescreen", &wide)) {
@@ -861,16 +934,14 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     DrawFirstPersonAimSettings(defaults);
                     ImGui::EndTabItem();
                 }
+                if (player && defaults && ImGui::BeginTabItem("HUD")) {
+                    DrawHDText(defaults);
+                    ImGui::EndTabItem();
+                }
                 if (player && !defaults && ImGui::BeginTabItem("HUD")) {
                     auto layout=UserHUD::GetLayout();
                     const auto authored=HUD::GetLayout();
                     bool changed=false;
-                    int hd_override=UserHUD::hd_numbers_override.load();
-                    bool hd_numbers=UserHUD::HDNumbers(authored.hd_numbers);
-                    if(ImGui::Checkbox("Enable HD Numbers",&hd_numbers)) {
-                        hd_override=hd_numbers?1:0;changed=true;
-                    }
-                    if(ImGui::IsItemHovered())ImGui::SetTooltip("Changes your HUD only. Reset all HUD elements restores the default.");
                     changed|=DrawOverallHUDScale(layout.overall_scale);
                     if(ImGui::IsItemHovered())ImGui::SetTooltip("%s","100% uses the default HUD size. Combines with your individual element and button scales.");
                     changed|=DrawHUDOpacity("Overall HUD opacity",layout.overall_opacity);
@@ -880,10 +951,16 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             ImGui::TextWrapped("Zero uses the default layout. X and Y move each element; scale changes its size by a percentage.");
                             const auto adjustment=[&](UserHUD::Element i) {
                                 auto& p=layout[i];
+                                if(i==UserHUD::Hearts) {
+                                    changed |= ImGui::Checkbox("Heart outlines", &layout.heart_outlines);
+                                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Turning custom textures on disables heart outlines. Turning them off restores the outlines.");
+                                }
                                 changed|=ImGui::DragFloat("X",&p.x,.1f,-400,400,"%.2f",ImGuiSliderFlags_AlwaysClamp);
                                 changed|=ImGui::DragFloat("Y",&p.y,.1f,-240,240,"%.2f",ImGuiSliderFlags_AlwaysClamp);
                                 changed|=ImGui::DragFloat("Scale",&p.scale,.1f,-90,200,"%.2f%%",ImGuiSliderFlags_AlwaysClamp);
                                 if(i==UserHUD::CounterGroup) {
+                                    changed|=ImGui::Checkbox("Bounce rupee digits",&layout.bounce_rupees);
+                                    if(ImGui::IsItemHovered())ImGui::SetTooltip("Each digit bounces when collecting rupees changes its value.");
                                     const float base=authored.counter_distance;
                                     changed|=ImGui::SliderFloat("Counter spacing offset",&layout.counter_distance_offset,
                                         -base,UserHUD::Layout::MaxCounterDistance-base,"%.1f px",ImGuiSliderFlags_AlwaysClamp);
@@ -912,8 +989,11 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 }
                                 if(ImGui::Button("Reset")) {
                                     p={};changed=true;
-                                    if(i==UserHUD::CounterGroup) {layout[UserHUD::Keys]={};layout[UserHUD::Rupees]={};layout.counter_distance_offset=0;}
-                                    if(i==UserHUD::Hearts)layout.heart_spacing=0;
+                                    if(i==UserHUD::CounterGroup) {layout[UserHUD::Keys]={};layout[UserHUD::Rupees]={};layout.counter_distance_offset=0;layout.bounce_rupees=false;}
+                                    if(i==UserHUD::Hearts) {
+                                        layout.heart_spacing=0;
+                                        layout.heart_outlines=true;
+                                    }
                                     if(i==UserHUD::Minimap)layout.minimap_opacity=1;
                                     if(i==UserHUD::Magic) {layout.magic_height=layout.magic_outer_thickness=0;layout.magic_width=1;}
                                 }
@@ -941,6 +1021,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 }
                                 ImGui::PopID();
                             }
+                            DrawHDText(nullptr);
                             ImGui::EndTabItem();
                         }
                         if(ImGui::BeginTabItem("Padding")) {
@@ -950,11 +1031,10 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                         ImGui::EndTabBar();
                     }
                     ImGui::Separator();
-                    if(ImGui::Button("Reset all HUD elements")) {layout={};changed=true;hd_override=-1;}
-                    if(changed) {
-                        UserHUD::hd_numbers_override=hd_override;
-                        UserHUD::SetLayout(layout);
+                    if(ImGui::Button("Reset all HUD elements")) {
+                        layout={};changed=true;UserHUD::hd_numbers_override=-1;
                     }
+                    if(changed)UserHUD::SetLayout(layout);
                     if(ImGui::Button("Import HUD settings..."))hud_preset_request=HUDPresetAction::Import;
                     ImGui::SameLine();
                     if(ImGui::Button("Export HUD settings..."))hud_preset_request=HUDPresetAction::Export;
@@ -1104,6 +1184,17 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     constexpr const char* mute_help="Mutes background and battle music. Keeps sound effects, short jingles and playable songs.";
                     if(player) {if(ImGui::IsItemHovered())ImGui::SetTooltip("%s",mute_help);}
                     else ImGui::TextWrapped("%s",mute_help);
+                    bool short_sounds=defaults ? defaults->value("Audio/short_menu_sounds",false).toBool()
+                                               : AudioSettings::short_menu_sounds.load();
+                    if(ImGui::Checkbox("MM3D menu sounds",&short_sounds)) {
+                        if(defaults) defaults->setValue("Audio/short_menu_sounds",short_sounds);
+                        else {
+                            AudioSettings::short_menu_sounds.store(short_sounds);
+                            AudioSettings::dirty.store(true);
+                        }
+                    }
+                    if(ImGui::IsItemHovered())ImGui::SetTooltip("Uses shorter chimes for Items, Gear and Map. Opening the ocarina uses the same chime. Save keeps its original sounds.");
+                    if(!defaults)ImGui::TextDisabled("Restart the game to apply changes to menu sounds.");
                     int level=defaults ? int(std::lround(defaults->value("Audio/volume",1.f).toFloat()*100)) : AudioSettings::volume.load();
                     if(ImGui::SliderInt("Volume",&level,0,100,"%d%%")) {
                         if(defaults) defaults->setValue("Audio/volume",level/100.f);
@@ -1258,6 +1349,17 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     }
                     ImGui::EndTabItem();
                 }
+#ifndef ENABLE_OOT3D_PLAYER_MODE
+                if (!player && ImGui::BeginTabItem("Cheats")) {
+                    bool fast = DevMovement::fast_run.load();
+                    if (ImGui::Checkbox("Fast run (4x)", &fast))
+                        DevMovement::fast_run = fast;
+                    bool jump = DevMovement::moon_jump.load();
+                    if (ImGui::Checkbox("Moon jump (hold L + A)", &jump))
+                        DevMovement::moon_jump = jump;
+                    ImGui::EndTabItem();
+                }
+#endif
                 if (!player && ImGui::BeginTabItem("Diagnostics")) {
                     DrawGraphicsMemoryDiagnostics();
                     ImGui::Separator();
@@ -1363,7 +1465,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                     ImGui::Text("Fairy glow layers: observed %u | paired %u",FairyGlow::observed.load(),FairyGlow::paired.load());
                     if(ImGui::TreeNode("Effect replay diagnostics")) {
                         constexpr std::array names{"", "Forest", "Puddle rings", "Debris", "Shockwaves", "Green particles", "Warp sparkles", "Warp trail",
-                            "Bubbles", "Droplets", "Splash atlas", "Bubble burst", "Lava atlas", "Hit atlas", "Death puffs", "Fairy halo", "Beamos charge", "Hit streaks", "Fishing Pond ripples"};
+                            "Bubbles", "Droplets", "Splash atlas", "Bubble burst", "Lava atlas", "Hit atlas", "Death puffs", "Fairy halo", "Beamos charge", "Hit streaks", "Fishing Pond ripples", "Archery scores"};
                         for(unsigned kind=1;kind<names.size();++kind) {
                             const auto& count=SurfaceEffects::replay_counts[kind];
                             ImGui::Text("%s: seen %u | attempted %u | strips %u | changed %u",names[kind],
@@ -1848,6 +1950,9 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             if(ImGui::Button("Reset")){layout.navi_text={};changed=true;}
                             ImGui::TreePop();
                         }
+#ifndef ENABLE_OOT3D_PLAYER_MODE
+                        DrawHDTextStyle();
+#endif
                         if(ImGui::TreeNode("HD Numbers")) {
                             changed|=ImGui::Checkbox("Enable HD numbers",&layout.hd_numbers);
                             ImGui::BeginDisabled(!layout.hd_numbers);
@@ -1939,7 +2044,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                             }
                             if (i == HUD::Rupees) {
                                 changed |= ImGui::SliderFloat("Distance between counters",&layout.counter_distance,0,UserHUD::Layout::MaxCounterDistance,"%.1f px",ImGuiSliderFlags_AlwaysClamp);
-                                changed |= DrawSpriteContour("Rupee icon contour",layout.rupee_contour);
+                                changed |= DrawSpriteContour("Rupee and small-key icon contour",layout.rupee_contour);
                                 auto& outline=layout.rupee_digit_outline;
                                 changed |= ImGui::Checkbox("Outline counter numbers",&outline.enabled);
                                 if(ImGui::IsItemHovered())ImGui::SetTooltip("Applies to HD rupee, small-key, timer and Skulltula digits.");
@@ -1948,6 +2053,8 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                         outline.MinThickness,outline.MaxThickness,"%.2fx",ImGuiSliderFlags_AlwaysClamp);
                                     changed |= ImGui::ColorEdit3("Outline color",outline.color.data(),ImGuiColorEditFlags_NoOptions);
                                 }
+                                changed |= ImGui::Checkbox("Show leading zeros for rupees",&layout.rupee_leading_zeros);
+                                if(ImGui::IsItemHovered())ImGui::SetTooltip("Show 07 with the child’s wallet and 007 with an upgraded wallet.");
                                 changed |= ImGui::DragFloat("Icon-to-number spacing",&layout.rupee_number_gap,.1f,-100,100,"%+.1f px",ImGuiSliderFlags_AlwaysClamp);
                             }
                             if (i == HUD::Carrots) {
@@ -1999,7 +2106,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                     layout.heart_spacing=0;layout.heart_contours={};
                                     layout.heart_color=HUD::Layout::NativeHeartColor;layout.heart_brightness=1;
                                 }
-                                if (i == HUD::Rupees) {layout.counter_distance=HUD::Layout{}.counter_distance;layout.rupee_number_gap=0;layout.rupee_contour={};layout.rupee_digit_outline={};}
+                                if (i == HUD::Rupees) {layout.counter_distance=HUD::Layout{}.counter_distance;layout.rupee_number_gap=0;layout.rupee_leading_zeros=false;layout.rupee_contour={};layout.rupee_digit_outline={};}
                                 if (i == HUD::Carrots) {layout.carrot_opacity = 1;layout.carrot_spacing = 0;layout.carrot_animation_delay = 0;layout.carrot_shadow={};}
                                 if (i == HUD::Magic) {
                                     layout.magic_one_row_y=HUD::Layout{}.magic_one_row_y;
@@ -2052,7 +2159,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 ImGui::TreePop();
                             }
                             if(ImGui::TreeNode("Item inside bubble")) {
-                                ImGui::TextDisabled("Applies to B, X, Y, I, and II.");
+                                ImGui::TextDisabled("Moves and scales only the icons on B, X, Y, I, and II.");
                                 auto& item=buttons.item_icons;
                                 edited|=ImGui::DragFloat("X",&item.x,.1f,-400,400,"%.1f",ImGuiSliderFlags_AlwaysClamp);
                                 edited|=ImGui::DragFloat("Y",&item.y,.1f,-240,240,"%.1f",ImGuiSliderFlags_AlwaysClamp);
@@ -2060,12 +2167,14 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 if(ImGui::Button("Reset")){item={};edited=true;}
                                 ImGui::TreePop();
                             }
-                            edited|=ImGui::SliderFloat("Item count scale",&buttons.counter_scale,.1f,4,"%.2fx");
-                            edited|=ImGui::DragFloat("Item count X",&buttons.counter_x,.1f,-400,400,"%.1f",ImGuiSliderFlags_AlwaysClamp);
-                            edited|=ImGui::DragFloat("Item count Y",&buttons.counter_y,.1f,-240,240,"%.1f",ImGuiSliderFlags_AlwaysClamp);
+                            ImGui::TextDisabled("Native counts on X, Y, I, and II. Adjust HD counts under HD Numbers > Ammo counts.");
+                            auto& counts=buttons.native_counts;
+                            edited|=ImGui::SliderFloat("Item count scale",&counts.scale,.1f,4,"%.2fx");
+                            edited|=ImGui::DragFloat("Item count X",&counts.x,.1f,-400,400,"%.1f",ImGuiSliderFlags_AlwaysClamp);
+                            edited|=ImGui::DragFloat("Item count Y",&counts.y,.1f,-240,240,"%.1f",ImGuiSliderFlags_AlwaysClamp);
                             if(ImGui::Button("Reset shared controls")) {
                                 buttons.item_x=buttons.item_y=0;buttons.item_scale=1;buttons.item_labels={};
-                                buttons.item_icons={};buttons.counter_scale=1;buttons.counter_x=buttons.counter_y=0;
+                                buttons.item_icons={};buttons.native_counts={};
                                 buttons.diamond_rotation=0;buttons.diamond_spacing=34;
                                 HUDButtons::ArrangeDiamond(buttons);edited=true;
                             }

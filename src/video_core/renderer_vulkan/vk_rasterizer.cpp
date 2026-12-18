@@ -1,4 +1,5 @@
 #ifdef ENABLE_OOT3D_PRESENTATION
+#include "oot3d/boss_border_texture.h"
 #include "oot3d/camera_transition_diagnostics.h"
 #include "oot3d/bloom_capture.h"
 #include "oot3d/menu_cursor_draw.h"
@@ -16,6 +17,7 @@
 #include "oot3d/hd_font.h"
 #include "common/cityhash.h"
 #include "oot3d/texture_picker.h"
+#include "oot3d/pause_prompt_layout.h"
 #include "oot3d/hud_routing.h"
 #include "oot3d/player_graphics.h"
 #include "oot3d/magic_meter.h"
@@ -235,10 +237,7 @@ RasterizerVulkan::~RasterizerVulkan() {
 
 void RasterizerVulkan::TickFrame() {
 #ifdef ENABLE_OOT3D_PRESENTATION
-    const auto hd_layout=OOT3D::HUD::GetEffectiveLayout();
-    if (!OOT3D::HDFont::enabled.load() && (!hd_layout.hd_numbers ||
-        (!hd_layout.hd_rupee_numbers && !hd_layout.hd_timer_numbers &&
-         !hd_layout.hd_ammo_numbers && !hd_layout.hd_score_numbers && !hd_layout.hd_skulltula_numbers)) && !hd_fonts.Empty())
+    if (!OOT3D::HDText::master && !hd_fonts.Empty())
         hd_fonts.Collect(runtime, true);
 #endif
 #ifdef ENABLE_MM3D_PRESENTATION
@@ -1030,14 +1029,15 @@ void RasterizerVulkan::DrawTriangles() {
             OOT3D::MagicMeter::PrepareHudColors(std::span{vertex_batch},62,layout);
             hud_colors=true;
         }
-        bool gem_styled=false,magic_replaced=false;
+        bool counter_icon_styled=false,magic_replaced=false;
         std::size_t hearts_begin=0,carrots_begin=0;
         bool carrots_replaced=false;
         const auto carrot_time=Core::System::GetInstance().CoreTiming().GetGlobalTimeUs().count();
         for (std::size_t i = 0; i < vertex_batch.size(); i += 6) {
             if (!OOT3D::HUD::KeepTriangle(quads, unsigned(i / 6 * 4), top)) continue;
-            if(top && quads==92 && i==26*6)
-                gem_styled=OOT3D::HUD::PrepareRupeeContour(vertex_batch.data()+i,layout.rupee_contour);
+            // The adjacent rupee and small-key sprites each carry their own atlas UVs.
+            if(top && quads==92 && (i==26*6 || i==27*6))
+                counter_icon_styled|=OOT3D::HUD::PrepareCounterIconContour(vertex_batch.data()+i,layout.rupee_contour);
             if(top && quads==92 && i==59*6) {
                 const auto elapsed=OOT3D::MagicMeter::border_elapsed_us.load();
                 const float brightness=OOT3D::MagicMeter::BorderBrightness(elapsed);
@@ -1082,7 +1082,7 @@ void RasterizerVulkan::DrawTriangles() {
             if(!hearts_blended && !carrots_replaced)oot_hud_midpoint.clear();
             else OOT3D::HUD::PrepareHeartContours(oot_hud_midpoint,hearts_begin,layout.heart_contours);
         }
-        if(top && quads==92 && (OOT3D::HUD::PrepareHeartContours(filtered,hearts_begin,layout.heart_contours) || gem_styled)) {
+        if(top && quads==92 && (OOT3D::HUD::PrepareHeartContours(filtered,hearts_begin,layout.heart_contours) || counter_icon_styled)) {
             hud_colors=true;
             const auto set=[&](Common::Vec4f& field,Common::Vec4f value) {
                 if(field!=value){field=value;fs_data_dirty=true;}
@@ -1192,6 +1192,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     // compositor expansion for HUD sprites without changing the bottom screen.
     const auto oot_viewport = regs.rasterizer.GetViewportRect();
     bool oot_storm_clouds=false;
+    std::optional<std::array<float,2>> oot_transition_fade;
     float bar_height=0;
     unsigned bar_side=0; // Top or bottom in the native 240-pixel viewport.
     const bool oot_full_width = [&] {
@@ -1255,6 +1256,20 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
         const bool clouds=pica.vs_setup.GetProgramCodeHash()==OOT3D::Interpolation::ModelShader &&
             pica.vs_setup.GetSwizzleDataHash()==OOT3D::Interpolation::ModelSwizzle && OOT3D::StormClouds::Candidate(regs);
         if (!clear && !fade && !clouds) return false;
+        const auto screen_quad=[&](bool full) {
+            if(full && fade && regs.texturing.tev_stage0.sources_raw==0x0e300e30 &&
+               regs.texturing.tev_stage0.ops_raw==0 &&
+               blend.alpha_blending.factor_source_rgb==Pica::FramebufferRegs::BlendFactor::SourceAlpha) {
+                const auto& tint=pica.vs_setup.uniforms.f[8];
+                const float alpha=tint.w.ToFloat32();
+                if(tint.x==tint.y && tint.y==tint.z && alpha>=0 && alpha<=1 &&
+                   (accelerate || std::all_of(vertex_batch.begin(),vertex_batch.end(),[&](const auto& v) {
+                       return std::abs(v.color.w-alpha)<.0001f;
+                   })))
+                    oot_transition_fade=std::array{tint.x.ToFloat32(),alpha};
+            }
+            return full;
+        };
         if (!accelerate) {
             if (vertex_batch.size() != 6) return false;
             std::array<OOT3D::Widescreen::Row, 6> positions{};
@@ -1269,7 +1284,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                     bar_height=std::max(bar_height,(1.f-std::abs(v[0]))*120.f);
                 return true;
             }
-            return OOT3D::Widescreen::FadeClipGeometry(positions);
+            return screen_quad(OOT3D::Widescreen::FadeClipGeometry(positions));
         }
         if (vertex_info.vs_input_index_max - vertex_info.vs_input_index_min != 3) return false;
         std::array<OOT3D::Widescreen::Row, 4> projection{}, vertices{};
@@ -1295,7 +1310,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
             return true;
         }
         return (clear && OOT3D::Widescreen::ClearGeometry(projection, model, vertices)) ||
-               OOT3D::Widescreen::FadeGeometry(projection, model, vertices);
+               screen_quad(OOT3D::Widescreen::FadeGeometry(projection, model, vertices));
     }();
     const float oot_scale = !oot_full_width && OOT3D::Widescreen::Active() && !shadow_rendering && using_color_fb &&
         OOT3D::Widescreen::IsTopViewport(oot_viewport.GetWidth(), oot_viewport.GetHeight()) ?
@@ -1543,6 +1558,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
 #ifdef ENABLE_OOT3D_PRESENTATION
     fragment_config.boss_text.Assign(oot_boss_text);
     fragment_config.world_map_pack.Assign(oot_world_map_pack);
+    fragment_config.hd_overlay_units.Assign(oot_hd_overlay_units);
+    fragment_config.boss_border_pack.Assign(oot_boss_border_pack);
 #endif
     fragment_config.torch_fog.Assign(torch_fog);
     pipeline_cache.UseFragmentShader(regs, fragment_config
@@ -1557,6 +1574,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     if(oot_world_map_pack && !pipeline_cache.PreparePipelineAsync(pipeline_info)) {
         SyncTextureUnits(framebuffer,false);
         fragment_config.world_map_pack.Assign(false);
+        fragment_config.hd_overlay_units.Assign(oot_hd_overlay_units);
+        fragment_config.boss_border_pack.Assign(oot_boss_border_pack);
         pipeline_cache.UseFragmentShader(regs,fragment_config,false,pickup_fog);
     }
 #endif
@@ -1840,6 +1859,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
             oot_scene_effects_applied = false;
             oot_sky_target = 0;
             oot_sky_finished = false;
+            oot_sky_color.reset();
             oot_sky_depth.reset();
             oot_sky_refs = {};
         }
@@ -1877,7 +1897,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 const auto rect = fb_helper.DrawRect();
                 effects_region = vk::Rect2D{{s32(rect.left),s32(rect.bottom)}, {rect.GetWidth(),rect.GetHeight()}};
                 if (!oot_scene_effects) oot_scene_effects = std::make_unique<SceneEffects>(instance,scheduler,renderpass_cache,update_queue);
-                const auto extent = res_cache.GetSurface(framebuffer->color_id).RealExtent();
+                const auto& color = res_cache.GetSurface(framebuffer->color_id);
+                if (capture_sky) oot_sky_color = color;
+                const auto extent = color.RealExtent();
                 SceneEffects::DepthInput depth{};
                 if (capture_sky || effects.bloom > 0) {
                     Surface* surface = nullptr;
@@ -2226,6 +2248,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
         const auto address=regs.framebuffer.framebuffer.GetColorBufferPhysicalAddress();
         const auto previous_page=oot_replay_frame.page;
         const bool first_draw=oot_replay_frame.Begin(frame,address);
+        if(oot_transition_fade)
+            oot_replay_frame.ObserveFade((*oot_transition_fade)[0],(*oot_transition_fade)[1]);
         const auto page=oot_replay_frame.page;
         if(first_draw) {
             if(page==MenuPage::None)
@@ -2310,7 +2334,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
             const auto now=Core::System::GetInstance().CoreTiming().GetGlobalTimeUs().count();
             oot_replay_projection=oot_replay_camera.Observe(frame,sample,camera,projection,now);
             if(oot_replay_projection) {
-                oot_replay_frame.world=true;
+                oot_replay_frame.ObserveWorld();
                 Pose::Palette palette;
                 for(unsigned i=0;i<10;++i) {
                     palette[i]=Math::Identity();
@@ -2439,6 +2463,24 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 }
                 std::vector<Pica::AttributeBuffer> effect_inputs;
                 std::vector<Pica::AttributeBuffer> old_sprite_inputs;
+                if (perspective && Pose::enabled && sample.scene==25 &&
+                    regs.pipeline.num_vertices==OOT3D::GanondorfCape::Vertices &&
+                    regs.pipeline.triangle_topology==Pica::PipelineRegs::TriangleTopology::Shader &&
+                    regs.vs.GetRegisterForAttribute(0)==0) {
+                    const auto& replay=pica.GetCpuVertexReplay();
+                    const auto& inputs=replay.Inputs();
+                    std::vector<OOT3D::GanondorfCape::Point> positions(inputs.size());
+                    for (unsigned i=0;i<inputs.size();++i)
+                        for (unsigned c=0;c<3;++c) positions[i][c]=inputs[i][0][c].ToFloat32();
+                    if (slot.cape.Sample(positions,replay.Order(),{sample.epoch,
+                            regs.texturing.texture0.GetPhysicalAddress(),sample.owner,sample.cut_group},
+                            frame,sample_fraction)) {
+                        effect_inputs=inputs;
+                        for (unsigned i=0;i<inputs.size();++i)
+                            for (unsigned c=0;c<3;++c)
+                                effect_inputs[i][0][c]=Pica::f24::FromFloat32(positions[i][c]);
+                    }
+                }
                 const auto effect_kind=perspective?SurfaceEffects::Candidate(regs,
                     pica.vs_setup.GetProgramCodeHash(),pica.vs_setup.GetSwizzleDataHash()):0;
                 if(effect_kind)++SurfaceEffects::replay_counts[effect_kind].attempted;
@@ -2604,11 +2646,14 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                     matrix[r][c]=pica.vs_setup.uniforms.f[T::ModelViewRow+r][c].ToFloat32();
                 if(const auto route=T::Find(mesh->first,mesh->second,matrix,frame,generation.load())) {
                     auto vertices=vertex_batch;
+                    const auto& units=regs.texturing.main_config;
+                    const bool texture0_only=units.texture0_enable && !units.texture1_enable &&
+                                             !units.texture2_enable && !units.texture3_enable;
                     const bool interpolated=oot_textbox_history.Apply(vertices,*route,frame,
                        Core::System::GetInstance().CoreTiming().GetGlobalTimeUs().count(),
                        regs.texturing.texture0.GetPhysicalAddress(),address,projection_values,
                        regs.framebuffer.output_merger.depth_test_enable==0 &&
-                       regs.framebuffer.output_merger.depth_write_enable==0);
+                       regs.framebuffer.output_merger.depth_write_enable==0,texture0_only);
                     if(SurfaceCapture::active.load()) {
                         SurfaceCapture::TextboxSample trace;
                         trace.frame=frame;trace.model=route->source[0];trace.mesh=route->source[1];
@@ -2621,6 +2666,17 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                         midpoint_cpu_draw=upload_cpu_draw(vertices);use_midpoint_cpu_draw=true;
                     }
                 }
+            }
+        }
+        if(!menu_frame && oot_transition_fade && (*oot_transition_fade)[1]==oot_replay_frame.fade_alpha &&
+           oot_replay_frame.previous_alpha!=oot_replay_frame.fade_alpha && oot_replay_frame.CanSampleFade()) {
+            const float alpha=oot_replay_frame.SampleFade(sample_fraction);
+            if(accelerate) oot_fade_alpha_override=alpha;
+            else {
+                auto vertices=vertex_batch;
+                for(auto& v:vertices)v.color.w=alpha;
+                midpoint_cpu_draw=upload_cpu_draw(vertices);
+                use_midpoint_cpu_draw=true;
             }
         }
         if(!menu_frame && bar_height>0) {
@@ -2645,7 +2701,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
                 t.tev_stage0.ops_raw,t.tev_stage0.sources_raw,
                 cursor_selection[0],cursor_selection[1],cursor_selection[2]};
             std::vector<HardwareVertex> vertices;
-            if(slot.menu_geometry.Apply(frame,material,vertex_batch,vertices))oot_replay_frame.menu=true;
+            if(slot.menu_geometry.Apply(frame,material,vertex_batch,vertices))oot_replay_frame.ObserveMenu();
             if(!vertices.empty()) {
                 midpoint_cpu_draw=upload_cpu_draw(vertices);
                 use_midpoint_cpu_draw=true;
@@ -2768,6 +2824,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
         if(oot_model_effect){oot_model_effect.reset();fs_data_dirty=true;}
         if(oot_sparkle_color){oot_sparkle_color.reset();fs_data_dirty=true;}
         if(fs_data.sprite_atlas_blend.x!=0){fs_data.sprite_atlas_blend.x=0;fs_data_dirty=true;}
+        oot_fade_alpha_override.reset();
         oot_bar_transform.reset();oot_replay_projection.reset();oot_pose_override.reset();oot_song_slide.reset();oot_waterfall_uv.reset();oot_fairy_glow.reset();use_midpoint_cpu_draw=false;splash_old_cpu_draw={};
         pica.vs_setup.uniforms_dirty=true;UploadUniforms(accelerate);
         } // Replay samples of this native draw.
@@ -4347,6 +4404,8 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
 #ifdef ENABLE_OOT3D_PRESENTATION
     oot_native_texture_set=texture_set;
     oot_world_map_pack=false;
+    oot_hd_overlay_units=0;
+    oot_boss_border_pack=false;
     const auto& world_texture=pica_textures[0];
     if(allow_map_pack && OOT3D::WorldMap::Pack::active && world_texture.enabled && !pica_textures[1].enabled &&
        !pica_textures[2].enabled && world_texture.config.width==1024 && world_texture.config.height==512 &&
@@ -4427,7 +4486,31 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
         Surface& surface = res_cache.GetTextureSurface(texture);
         auto sampler_config=texture.config;
 #ifdef ENABLE_OOT3D_PRESENTATION
-        if(smooth_indicator) {
+        const auto cache_guest_hash=[&](PAddr address,std::span<const u8> bytes) {
+            const auto size=bytes.size();
+            if (surface.oot_font_hash_tick != surface.ModificationTick() ||
+                surface.oot_font_address != address || surface.oot_font_size != size) {
+                surface.oot_font_hash = Common::CityHash64(
+                    reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                surface.oot_font_hash_tick = surface.ModificationTick();
+                surface.oot_font_address = address;
+                surface.oot_font_size = size;
+            }
+            return surface.oot_font_hash;
+        };
+        bool smooth_texture=smooth_indicator;
+        if(texture_index==0 && texture.config.type==TextureType::Texture2D &&
+           !regs.framebuffer.output_merger.depth_test_enable &&
+           texture.config.width==OOT3D::PausePrompts::IconWidth &&
+           texture.config.height==OOT3D::PausePrompts::IconHeight && unsigned(texture.format)==4) {
+            constexpr auto size=OOT3D::PausePrompts::IconWidth*OOT3D::PausePrompts::IconHeight*2;
+            const auto atlas=OOT3D::PausePrompts::message_icon_hash.load();
+            const auto address=texture.config.GetPhysicalAddress();
+            const auto ref=memory.GetPhysicalRef(address);
+            if(atlas && ref && ref.GetSize()>=size)
+                smooth_texture |= cache_guest_hash(address,ref.GetReadBytes<u8>(size))==atlas;
+        }
+        if(smooth_texture) {
             using Filter=Pica::TexturingRegs::TextureConfig::TextureFilter;
             sampler_config.mag_filter.Assign(Filter::Linear);
             sampler_config.min_filter.Assign(Filter::Linear);
@@ -4435,7 +4518,7 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
 #endif
         Sampler& sampler = res_cache.GetSampler(sampler_config
 #ifdef ENABLE_OOT3D_PRESENTATION
-            , smooth_indicator
+            , smooth_texture
 #endif
         );
         vk::Sampler texture_sampler=sampler.Handle();
@@ -4446,52 +4529,40 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
 #ifdef ENABLE_OOT3D_PRESENTATION
         const OOT3D::HDFont::Descriptor font_descriptor{texture.config.GetPhysicalAddress(),
             texture.config.width, texture.config.height, unsigned(texture.format)};
-        if (!is_feedback_loop && !surface.IsCustom() && surface.levels == 1 &&
-            texture.config.type == TextureType::Texture2D) {
+        if (!is_feedback_loop && OOT3D::HDText::MayReplace(surface.IsCustom()) &&
+            texture.config.type == TextureType::Texture2D && (surface.IsCustom() || surface.levels == 1)) {
             const auto expected = OOT3D::HDFont::Find(font_descriptor);
             const bool custom_text = OOT3D::HDFont::TextAtlasCandidate(
                 font_descriptor.width, font_descriptor.height, font_descriptor.format);
-            const auto number_layout=OOT3D::HUD::GetEffectiveLayout();
-            const bool boss_timer = font_descriptor.width==512 && font_descriptor.height==256 &&
-                font_descriptor.format==13 && number_layout.hd_numbers && number_layout.hd_timer_numbers;
-            std::shared_ptr<const OOT3D::HDFont::RupeeAtlas> rupees;
-            bool ammo_backdrop=false,rupee_backdrop=false;
-            bool styled_counter=false;
-            if(number_layout.hd_numbers && font_descriptor.width==256 && font_descriptor.height==128 && font_descriptor.format==4) {
-                const auto& layout=number_layout;
-                if(layout.hd_rupee_numbers) {
-                    bool counter=false;
-                    const auto mesh=OotHudMesh(&counter);
-                    if(mesh && mesh->second && counter) {
-                        rupee_backdrop=texture_index==0 && OOT3D::AmmoBackdrop::Enabled(layout,true);
-                        rupees=OOT3D::HDFont::StyledRupeeAtlas(layout.hd_rupee_shadow,false,rupee_backdrop,layout.hd_numbers_bold);
-                        styled_counter=rupees && texture_index==0 && layout.OutlineHDRupees();
-                    }
-                }
-                if(!rupees && (layout.hd_timer_numbers || layout.hd_ammo_numbers || layout.hd_score_numbers || layout.hd_skulltula_numbers)) {
-                    const auto mesh=OotUIMeshHash(32);
-                    if(mesh) {
-                        if(layout.hd_timer_numbers && OOT3D::HUD::IsTimerMesh(mesh->first,mesh->second/4)) {
-                            rupees=OOT3D::HDFont::StyledRupeeAtlas({.enabled=false},true,false,layout.hd_numbers_bold);
-                            styled_counter=texture_index==0 && layout.OutlineHDTimer();
-                        }
-                        if(const auto kind=OOT3D::HUD::FindNumberMesh(mesh->first,mesh->second/4))
-                            if((*kind==OOT3D::HUD::NumberKind::Ammo && layout.hd_ammo_numbers) ||
-                               (*kind==OOT3D::HUD::NumberKind::Score && layout.hd_score_numbers) ||
-                               (*kind==OOT3D::HUD::NumberKind::Skulltula && layout.hd_skulltula_numbers))
-                            {
-                                ammo_backdrop=texture_index==0 && *kind==OOT3D::HUD::NumberKind::Ammo &&
-                                    OOT3D::AmmoBackdrop::Enabled(layout);
-                                const bool skulltula = *kind == OOT3D::HUD::NumberKind::Skulltula;
-                                styled_counter = texture_index == 0 && skulltula && layout.OutlineHDSkulltula();
-                                const bool bold = layout.hd_numbers_bold || *kind == OOT3D::HUD::NumberKind::Ammo || skulltula;
-                                rupees=OOT3D::HDFont::StyledRupeeAtlas(layout.hd_rupee_shadow,false,ammo_backdrop,bold);
-                            }
+            // Each sheet can be overridden independently of the HUD digits.
+            const auto number_layout=OOT3D::HUD::GetNumberLayout(surface.IsCustom());
+            using OOT3D::HDText::NumberUse;
+            NumberUse numbers=NumberUse::Sheet;
+            bool backdrop=false;
+            if (font_descriptor.width==256 && font_descriptor.height==128 && font_descriptor.format==4) {
+                bool counter=false;
+                const auto hud=OotHudMesh(&counter);
+                if (hud && hud->second && counter) {
+                    numbers=number_layout.hd_rupee_numbers ? NumberUse::MediumAmmoDigits : NumberUse::HUD;
+                    backdrop=texture_index==0 && OOT3D::AmmoBackdrop::Enabled(number_layout,true);
+                } else {
+                    if (const auto mesh=OotUIMeshHash(32)) {
+                        const auto count=mesh->second/4;
+                        const auto kind=OOT3D::HUD::FindNumberMesh(mesh->first,count);
+                        const bool timer=OOT3D::HUD::IsTimerMesh(mesh->first,count);
+                        if ((timer && number_layout.hd_timer_numbers) ||
+                            (kind==OOT3D::HUD::NumberKind::DungeonKeys && number_layout.hd_rupee_numbers) ||
+                            (kind==OOT3D::HUD::NumberKind::Skulltula && number_layout.hd_skulltula_numbers))
+                            numbers=NumberUse::MediumAmmoDigits;
+                        else if (kind.has_value() || timer)
+                            numbers=NumberUse::HUD;
+                        backdrop=kind==OOT3D::HUD::NumberKind::Ammo && texture_index==0 &&
+                            OOT3D::AmmoBackdrop::Enabled(number_layout);
                     }
                 }
             }
             unsigned text_layer=0;
-            if(texture_index==0 && (font_descriptor.format==8 || font_descriptor.format==11) &&
+            if(OOT3D::HDText::Active(OOT3D::HDText::Standard) && texture_index==0 && (font_descriptor.format==8 || font_descriptor.format==11) &&
                OOT3D::HDFont::Supported(font_descriptor)) {
                 using namespace OOT3D::Interpolation;
                 const auto& attrs=regs.pipeline.vertex_attributes;
@@ -4503,34 +4574,50 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
                     if(text_layer)break;
                 }
             }
-            if (expected || custom_text || rupees || boss_timer || text_layer) {
+            const unsigned sheet_size=OOT3D::HDText::CandidateBytes(font_descriptor);
+            if (sheet_size || expected || custom_text || text_layer) {
                 const auto ref = memory.GetPhysicalRef(font_descriptor.address);
-                const auto size = boss_timer ? 512*256 : rupees ? 256*128*2 : custom_text ? font_descriptor.width * font_descriptor.height * 4 :
+                const auto size = sheet_size ? sheet_size : custom_text ? font_descriptor.width * font_descriptor.height * 4 :
                     OOT3D::HDFont::ByteSize(font_descriptor);
                 if (ref && ref.GetSize() >= size) {
                     const auto bytes = ref.GetReadBytes<u8>(size);
-                    if (surface.oot_font_hash_tick != surface.ModificationTick() ||
-                        surface.oot_font_address != font_descriptor.address || surface.oot_font_size != size) {
-                        surface.oot_font_hash = Common::CityHash64(
-                            reinterpret_cast<const char*>(bytes.data()), bytes.size());
-                        surface.oot_font_hash_tick = surface.ModificationTick();
-                        surface.oot_font_address = font_descriptor.address;
-                        surface.oot_font_size = size;
-                    }
+                    cache_guest_hash(font_descriptor.address,bytes);
                     const auto generated = custom_text ? OOT3D::HDFont::FindTextAtlas(
                         font_descriptor.width, font_descriptor.height, font_descriptor.format,
                         surface.oot_font_hash) : nullptr;
-                    if(rupees && rupees->hash!=surface.oot_font_hash)rupees.reset();
-                    if(boss_timer)rupees=OOT3D::HDFont::StyledBossTimerAtlas(
-                        surface.oot_font_hash,number_layout.rupee_digit_outline,number_layout.hd_numbers_bold);
                     const auto& outline=number_layout.rupee_digit_outline;
                     const float radius=outline.enabled?std::clamp(outline.thickness,outline.MinThickness,outline.MaxThickness):0;
                     const auto variant=text_layer?(u64{1}<<63 | u64(number_layout.hd_numbers_bold)<<32 |
-                        std::bit_cast<u32>(radius)):(rupees?rupees->variant:0);
-                    if ((expected && *expected == surface.oot_font_hash) || generated || rupees || text_layer) {
+                        std::bit_cast<u32>(radius)):0;
+                    const unsigned sheet=sheet_size ? OOT3D::HDText::SheetMask(font_descriptor,surface.oot_font_hash) : 0;
+                    const auto numeric_bit=1u<<OOT3D::HDText::Numbers;
+                    unsigned enabled=(OOT3D::HDText::categories.load() & ~numeric_bit) |
+                        (number_layout.hd_numbers ? numeric_bit : 0u);
+                    unsigned selected=sheet & enabled;
+                    if (surface.oot_font_hash==OOT3D::HDText::ArcheryScoreHash && !number_layout.hd_score_numbers)
+                        selected &= ~numeric_bit;
+                    if (sheet) {
+                        // Keep the original sampler for icons on mixed sheets when
+                        // a lower resolution is requested for their lettering.
+                        const bool overlay=surface.IsCustom() ||
+                            OOT3D::HDText::resolution_index.load()!=OOT3D::HDText::DefaultResolution;
+                        const auto key=(u64{1}<<62) | selected | (u64(backdrop)<<32) | (u64(numbers)<<33) | (u64(overlay)<<35);
+                        if (selected) {
+                            if (const auto view=hd_fonts.Get(runtime,font_descriptor,surface.oot_font_hash,
+                                    bytes,{},key,{},0,selected,backdrop,numbers,overlay)) {
+                                if (overlay) {
+                                    oot_hd_overlay_units |= 1u << texture_index;
+                                    update_queue.AddImageSampler(texture_set,3+texture_index,0,view,texture_sampler);
+                                } else {
+                                    texture_view=view;
+                                }
+                                if (backdrop) oot_number_backdrop=numbers==NumberUse::MediumAmmoDigits ? number_layout.hd_rupee_backdrop : number_layout.hd_ammo_backdrop;
+                                ++OOT3D::HDFont::replacements;
+                            }
+                        }
+                    } else if ((expected && *expected == surface.oot_font_hash) || generated || text_layer) {
                         if (const auto view = hd_fonts.Get(runtime, font_descriptor, surface.oot_font_hash,
-                            bytes, rupees ? std::span<const u8>(rupees->rgba) :
-                                generated ? std::span<const u8>(*generated) : std::span<const u8>{},variant,
+                            bytes, generated ? std::span<const u8>(*generated) : std::span<const u8>{},variant,
                             text_layer?std::optional{number_layout.hd_numbers_bold}:std::nullopt,text_layer?radius:0)) {
                             texture_view = view;
                             if(text_layer) {
@@ -4542,9 +4629,6 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
                                 const Common::Vec4f style{outline.color[0],outline.color[1],outline.color[2],text_layer==2?-1.f:1.f};
                                 if(fs_data.rupee_digit_outline!=style){fs_data.rupee_digit_outline=style;fs_data_dirty=true;}
                             }
-                            if(styled_counter && rupees)oot_rupee_digit_outline=number_layout.rupee_digit_outline;
-                            if(rupees && (ammo_backdrop || rupee_backdrop))
-                                oot_number_backdrop=rupee_backdrop?number_layout.hd_rupee_backdrop:number_layout.hd_ammo_backdrop;
                             ++OOT3D::HDFont::replacements;
                         }
                     }
@@ -4705,6 +4789,23 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer, [[maybe_
             MM3D::Textures::Capture(instance, scheduler, surface.Image(Type::Base),
                 instance.GetTraits(surface.pixel_format).native,
                 surface.GetWidth(), surface.GetHeight(), texture_key);
+        }
+#endif
+#ifdef ENABLE_OOT3D_PRESENTATION
+        if (texture_index==0 && texture.config.width==512 && texture.config.height==512 &&
+            texture.format==Pica::TexturingRegs::TextureFormat::RGBA8 && !surface.IsCustom() &&
+            Settings::values.custom_textures.GetValue()) {
+            if (const auto portrait=OOT3D::BossBorder::PortraitFor(texture.config.GetPhysicalAddress())) {
+                auto config=texture.config;
+                config.width.Assign(1024);
+                config.height.Assign(256);
+                config.address.Assign(portrait/8);
+                auto& art=res_cache.GetTextureSurface({1,config,Pica::TexturingRegs::TextureFormat::ETC1});
+                if (art.IsCustom()) {
+                    update_queue.AddImageSampler(texture_set,3,0,art.ImageView(),texture_sampler);
+                    oot_boss_border_pack=true;
+                }
+            }
         }
 #endif
         update_queue.AddImageSampler(texture_set, texture_index, 0, texture_view, texture_sampler);
@@ -5023,7 +5124,56 @@ void RasterizerVulkan::ClearAll(bool flush) {
     res_cache.ClearAll(flush);
 }
 
+#ifdef ENABLE_OOT3D_PRESENTATION
+void RasterizerVulkan::FinishOotSky(PAddr source) {
+    // Ocarina entry briefly has no post-world draw. Only finish a pending
+    // sky on its own display transfer, never on a menu or a later frame.
+    using namespace OOT3D::Interpolation;
+    if (oot_scene_effects_applied || !source || source != oot_scene_effects_target ||
+        source != oot_sky_target || !oot_sky_color || !oot_sky_depth || !oot_scene_effects)
+        return;
+    const auto frame = guest_frames.load();
+    if (frame < oot_scene_effects_frame || frame - oot_scene_effects_frame > 1 ||
+        menu_page.load() != MenuPage::None || !OOT3D::PlayerGraphics::bloom.load())
+        return;
+    const SceneEffects::Options options{OOT3D::PlayerGraphics::fxaa.load(),
+                                        OOT3D::PlayerGraphics::bloom_intensity.load() / 100.f};
+    auto* color = res_cache.FindCachedSurface(*oot_sky_color);
+    auto* depth = res_cache.FindCachedSurface(*oot_sky_depth);
+    if (!color || !depth || !oot_scene_effects->FinishSky(*color, *depth, oot_sky_refs[0], options))
+        return;
+    oot_scene_effects_applied = true;
+    oot_backdrop_menu_drawn = false;
+    unsigned samples = 0;
+    if (!oot_replay_frame.failed && oot_replay_frame.frame == oot_scene_effects_frame) {
+        for (unsigned i = 0; i < oot_rate_plan.sample_slots; ++i) {
+            auto* layer = oot_replay_slots[i].layer.get();
+            const auto& sky = oot_sky_refs[i+1];
+            if (!layer || !layer->Visible() || !sky.view || sky.color != layer->Image())
+                continue;
+            layer->PrepareForSampling();
+            const SceneEffects::DepthInput input{layer->Attachments()[1], layer->DepthSampleView(),
+                vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil};
+            const vk::Extent2D size{layer->Width(), layer->Height()};
+            if (oot_scene_effects->Prepare(layer->Image(), layer->View(), size, sky.region,
+                                           options, &sky, &input) && layer->Begin(size.width, size.height)) {
+                oot_scene_effects->Composite(renderpass_cache.GetRenderpass(
+                    VideoCore::PixelFormat::RGBA8, VideoCore::PixelFormat::D24S8, false), sky.region, options);
+                layer->End();
+                ++samples;
+            }
+        }
+    }
+    if (const auto id = OOT3D::BloomCapture::Session())
+        LOG_INFO(Render_Vulkan, "OoT bloom capture id={} draw_frame={} transfer_fallback=true samples={} strength={}",
+                 id, oot_scene_effects_frame, samples, options.bloom);
+}
+#endif
+
 bool RasterizerVulkan::AccelerateDisplayTransfer(const Pica::DisplayTransferConfig& config) {
+#ifdef ENABLE_OOT3D_PRESENTATION
+    FinishOotSky(config.GetPhysicalInputAddress());
+#endif
     const bool result=res_cache.AccelerateDisplayTransfer(config);
 #ifdef ENABLE_OOT3D_PRESENTATION
     std::optional<OOT3D::Interpolation::PauseDisplaySample> pause_sample;
@@ -5393,6 +5543,7 @@ void RasterizerVulkan::UploadUniforms(bool accelerate_draw) {
             if(!oot_pose_override && oot_song_visual->model_blended)for(unsigned r=0;r<3;++r)for(unsigned c=0;c<4;++c)
                 vs_uniforms.f[20+r][c]=float(oot_song_visual->model_view[r][c]);
         }
+        if(oot_fade_alpha_override)vs_uniforms.f[8][3]=*oot_fade_alpha_override;
         if(oot_bar_transform) {
             vs_uniforms.f[21][1]=(*oot_bar_transform)[0];
             vs_uniforms.f[21][3]=(*oot_bar_transform)[1];

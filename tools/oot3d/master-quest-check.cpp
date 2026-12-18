@@ -160,14 +160,23 @@ int main(int argc,char** argv) {
     std::array<U32,16> r{};r[13]=0x8000000;r[14]=0x123456;
     m.Allocate(r[13],8); // Native sound call's volume and reverb pointer arguments.
     Q::Hook hook;
-    // Title bypass works with BOTH locked and unlocked system data. Other
-    // unlock-test callers still receive the true original byte.
+    // Title skips the picker and credits skip both unlock panels, even on a
+    // first clear. The pause menu and other callers read the original byte.
     for(unsigned unlocked:{0u,0xbeu}) {
         Q::SetByte(m,Q::System,unlocked);
         for(U32 lr:{0x348104u,0x18cd34u,0x1daaf4u}) {
             r[0]=Q::System;r[14]=lr;hook.Handle(m,r,0);assert(r[0]==0);
         }
+        r[0]=Q::System;r[14]=Q::CreditsUnlockReturn;hook.Handle(m,r,0);
+        assert(r[0]==0xbe && Q::Byte(m,Q::System)==unlocked);
+        r[0]=Q::System;r[14]=0x450e2c;hook.Handle(m,r,0);assert(r[0]==unlocked);
         r[0]=Q::System;r[14]=0x123456;hook.Handle(m,r,0);assert(r[0]==unlocked);
+    }
+    Q::SetByte(m,Q::System,0);
+    for(U32 address:{Q::CreditsUnlockReturn-4,Q::CreditsUnlockReturn+4}) {
+        m.words[address]^=1;
+        r[0]=Q::System;r[14]=Q::CreditsUnlockReturn;hook.Handle(m,r,0);assert(r[0]==0);
+        m.words[address]^=1;
     }
     Q::SetMode(m,1);r[0]=Q::System;r[14]=0x123456;hook.Handle(m,r,1);
     assert(r[0]==0 && r[15]==0x123456 && Q::Byte(m,Q::System+31)==0xef);
@@ -1072,5 +1081,5 @@ int main(int argc,char** argv) {
     std::cout<<"Join room: enabled-only X, no seed/save creation, keyboard handoff, waiting fade, B cancellation, independent prompt pose passed\n";
     std::cout<<"Randomizer errors: native red prompts, EN/FR/ES glyphs and width, async rejection, both quest shakes, retry/cancel and multiplayer failure passed\n";
     std::cout<<"MQ rejection: configuration matrix, red native message, keyboard error cue, held-input guard, shake and recovery passed\n";
-    std::cout<<"Master Quest: ROM signatures, three slots, title bypass, creation/cancel, per-file CRC, copy/erase/load and native sounds, animated/shadowed choice, MQ badges and native atlas passed\n";
+    std::cout<<"Master Quest: ROM signatures, three slots, title and credits bypass, creation/cancel, per-file CRC, copy/erase/load and native sounds, animated/shadowed choice, MQ badges and native atlas passed\n";
 }

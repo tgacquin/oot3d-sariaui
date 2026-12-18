@@ -68,7 +68,10 @@ private:
     int port;
     bool has_gyro{false};
     bool has_accel{false};
-    std::unique_ptr<SDL_Joystick, void (*)(SDL_Joystick*)> sdl_joystick;
+    // SDL_GameControllerGetJoystick borrows the controller's handle. Only
+    // a direct SDL_JoystickOpen gives us a separate reference to close.
+    SDL_Joystick* sdl_joystick = nullptr;
+    std::unique_ptr<SDL_Joystick, void (*)(SDL_Joystick*)> owned_joystick;
     std::unique_ptr<SDL_GameController, void (*)(SDL_GameController*)> sdl_controller;
     std::unordered_map<int, int16_t> joystick_axis_centers;
     mutable std::mutex mutex;

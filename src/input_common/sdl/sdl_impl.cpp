@@ -500,6 +500,12 @@ void SDLState::HandleGameControllerEvent(const SDL_Event& event) {
 
 void SDLState::CloseJoysticks() {
     std::lock_guard lock{joystick_map_mutex};
+    // Input bindings can keep the wrappers alive past SDL_QuitSubSystem.
+    for (const auto& joystick : *joystick_vector) {
+        if (joystick && joystick->GetSDLJoystick()) {
+            joystick->SetSDLJoystick(nullptr, nullptr);
+        }
+    }
     joystick_map.clear();
     joystick_vector->clear();
     connected_controllers.clear();
@@ -885,13 +891,15 @@ SDLState::~SDLState() {
     UnregisterFactory<AnalogDevice>("sdl");
     UnregisterFactory<MotionDevice>("sdl");
     UnregisterFactory<TouchDevice>("sdl");
-    SetRumble(0, 0, 0);
-    CloseJoysticks();
-    SDL_DelEventWatch(&SDLEventWatcher, this);
-
-    initialized = false;
-    if (start_thread) {
+    if (!initialized.exchange(false)) {
+        return; // SDL_Init failed before the event watch and poll thread were installed.
+    }
+    if (poll_thread.joinable()) {
         poll_thread.join();
+    }
+    SDL_DelEventWatch(&SDLEventWatcher, this);
+    CloseJoysticks();
+    if (start_thread) {
         SDL_QuitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
     }
 }

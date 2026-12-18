@@ -38,6 +38,10 @@ inline QString ImportPreset(const QString& path, QVariantMap* imported = nullptr
     auto settings = preset.value(QStringLiteral("settings")).toObject();
     if (version == 1)
         settings.insert(QStringLiteral("UserHUD/counter_group/distance_offset"), 0);
+    if (!settings.contains(QStringLiteral("UserHUD/hearts/outlines")))
+        settings.insert(QStringLiteral("UserHUD/hearts/outlines"), true);
+    if (!settings.contains(QStringLiteral("UserHUD/rupees/bounce_digits")))
+        settings.insert(QStringLiteral("UserHUD/rupees/bounce_digits"), false);
     const auto expected = QJsonObject::fromVariantMap(HUDSettings(Layout{},-1));
     for (auto it = expected.begin(); it != expected.end(); ++it) {
         if (settings.value(it.key()).type() != it.value().type())

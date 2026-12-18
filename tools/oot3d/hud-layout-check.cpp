@@ -39,21 +39,86 @@ int main(int argc,char** argv) {
         using namespace OOT3D::HDFont;
         Layout authored{};
         authored.hd_rupee_spacing=-2.6f;authored.hd_ammo_spacing=2;authored.hd_score_spacing=3;
-        authored.hd_skulltula_spacing=-1;authored.hd_timer_spacing=4;authored.hd_timer_text.x=7;
+        authored.hd_skulltula_spacing=-1;authored.hd_timer_spacing=4;authored.hd_timer_text={7,3,1.5f};
+        authored.hd_rupee_text={5,2,.8f};authored.overall_scale=1.25f;
         SetLayout(authored,false);
-        for(unsigned mask:{0u,1u,2u,3u,0u}) {
+        OOT3D::HDText::master=false;
+        const auto native=GetEffectiveLayout();
+        for(bool master:{false,true})for(bool prefer:{false,true})for(unsigned mask:{0u,1u,2u,3u,0u}) {
+            OOT3D::HDText::master=master;
+            OOT3D::HDText::prefer_pack=prefer;
             custom_number_atlases=mask;
             const auto hud=GetEffectiveLayout();
-            assert(hud.hd_rupee_spacing==((mask&1)?0:-2.6f) && hud.hd_ammo_spacing==((mask&1)?0:2));
-            assert(hud.hd_timer_spacing==((mask&1)?0:4) && hud.hd_score_spacing==((mask&1)?0:3));
-            assert(hud.hd_skulltula_spacing==((mask&1)?0:-1) && hud.hd_timer_text.x==7);
-            assert(GetEffectiveLayout(NumberAtlas::BossTimer).hd_timer_spacing==((mask&2)?0:4));
-            assert(GetLayout().hd_rupee_spacing==-2.6f);
+            const bool hd=master && !(prefer && (mask&1));
+            assert(hud.hd_numbers==hd);
+            assert(GetEffectiveLayout(NumberAtlas::BossTimer).hd_numbers==(master && !(prefer && (mask&2))));
+            assert(GetNumberLayout(false).hd_numbers==master);
+            const auto rupees=RupeeDigits(hud);
+            assert(rupees.spacing==(hd?-2.6f:0) && rupees.text.scale==(hd?.8f:1));
+            assert(rupees.text.x==(hd?5:0) && rupees.text.y==(hd?2:0));
+            if(!hd)assert(hud[Timer].x==native[Timer].x && hud[Timer].y==native[Timer].y);
+            assert(GetLayout().hd_rupee_spacing==-2.6f && GetLayout().hd_numbers);
         }
         SetLayout({},false);
     }
     RoutingState routing;
     auto apply = [&](unsigned site, const Layout& poses) { Handle(m, regs, site, poses, routing); };
+    {
+        Layout player{};
+        player.bounce_rupees=true;
+        player[Rupees].scale=2;
+        RoutingState state{};
+        const auto draw=[&](U32 amount,std::int64_t now,bool key=false) {
+            setup(3);
+            regs[4]=counter;
+            m.words[Main+(key?0x20:0x1c)]=counter;
+            m.words[counter+8]=helper;
+            m.words[Main+0x54]=amount;
+            Handle(m,regs,2,player,state,false,now);
+            return std::array{m.Float(vertices+4),m.Float(vertices+52),m.Float(vertices+100)};
+        };
+        const auto rest=draw(98,0);
+        assert(draw(99,1000)==rest);
+        const auto units=draw(99,40000);
+        assert(units[0]==rest[0]-2 && units[1]==rest[1] && units[2]==rest[2]);
+        assert(draw(99,40000)==units);
+        assert(draw(99,79000)==rest);
+        draw(100,80000);
+        for(float y:draw(100,119000))assert(y==rest[0]-2);
+        assert(draw(42,120000)==rest);
+        draw(43,121000);
+        player.bounce_rupees=false;
+        assert(draw(43,160000)==rest);
+        player.bounce_rupees=true;
+        assert(draw(99,161000)==rest);
+        const auto keys=draw(8,162000,true);
+        assert(draw(9,201000,true)==keys);
+    }
+    // The game divides R6 for the artwork and compares R8 with each power of ten.
+    // Exercise both hooks, including an unchanged balance across option and wallet changes.
+    {
+        constexpr U32 offsets=vertices+0x400;
+        setup(3);m.words[Main+0x1c]=counter;m.words[counter+8]=helper;m.words[helper+0x1c]=offsets;
+        regs[5]=Main;regs[4]=counter;
+        for(unsigned wallet=0;wallet<4;++wallet)for(bool pad:{false,true}) {
+            layout.rupee_leading_zeros=pad;
+            m.words[0x587958+0xb8]=(wallet<<12)|0xc0;
+            for(U32 balance:{0u,7u,10u,42u,99u,100u,200u,500u}) {
+                regs[6]=balance;apply(9,layout);
+                const unsigned shown=std::max(balance,pad?(wallet?100u:10u):0u);
+                assert(regs[8]==shown && regs[6]==balance);
+                m.words[Main+0x54]=balance;
+                m.Float(offsets+8,shown>=10?0.f:400.f);m.Float(offsets+16,shown>=100?0.f:400.f);
+                apply(10,layout);assert(regs[2]==balance);
+                if(balance<100) {
+                    m.Float(offsets+16,shown<100?0.f:400.f);
+                    apply(10,layout);assert(regs[2]!=balance && m.words[Main+0x54]==balance);
+                }
+            }
+        }
+        regs[4]=counter+0x20;regs[6]=3;apply(9,layout);assert(regs[8]==3); // Small keys.
+        layout={};
+    }
     // Main atlas: only the explicitly identified quads move.
     setup(92);m.words[Main+4]=helper;regs[4]=Main;
     auto original=m.words;
@@ -223,6 +288,47 @@ int main(int argc,char** argv) {
     apply(2,layout);assert(m.Float(vertices)==142);
     setup(3);m.words[Main+0x1c]=counter+4;m.words[counter+8]=helper;original=m.words;
     apply(2,layout);assert(m.words==original);
+    // Native cells arrive units-first. Check both banks, fixed-width clocks,
+    // parked leading slots, and the left, right and center anchors.
+    {
+        constexpr U32 tex=vertices+0x400;
+        auto digits=[&](unsigned owner,unsigned a,unsigned b,unsigned bank=0) {
+            setup(3);
+            m.words[owner]=counter;m.words[counter+8]=helper;m.words[helper+0x14]=tex;
+            for(unsigned q=0;q<3;++q) {
+                const float x=q==2?400.f:30.f-10*q;
+                for(unsigned v=0;v<4;++v)m.Float(vertices+48*q+12*v,x+12*(v%2));
+                const float u=bank+12*(q==0?b:q==1?a:1);
+                m.Float(tex+32*q,(u+.5f)/256);
+                m.Float(tex+32*q+8,(u+11.5f)/256);
+            }
+        };
+        for(unsigned bank:{0u,128u})for(unsigned a:{1u,4u})for(unsigned b:{0u,1u}) {
+            const float reduction=.75f*((a==1)+(b==1));
+            for(auto owner:{Main+0x1c,Main+0x20,Action+0x30,Action+0x2c,SkulltulaCounter}) {
+                digits(owner,a,b,bank);
+                apply(2,{});
+                const float gap=owner==Action+0x2c?10:10-reduction;
+                assert(m.Float(vertices)-m.Float(vertices+48)==gap);
+                if(owner==SkulltulaCounter)assert((m.Float(vertices+12)+m.Float(vertices+48))*.5f==128);
+                if(owner==Action+0x30)assert(m.Float(vertices+48)==20);
+            }
+            digits(Action+0x30,a,b,bank);
+            const auto initial=m.words;
+            NumberLayout(m,helper,{},0,true,std::nullopt,true);
+            assert(m.Float(vertices)==30 && m.Float(vertices+48)==20+reduction);
+            assert(m.Float(vertices+96)==400);
+            m.words=initial;
+            OOT3D::HDFont::custom_number_atlases=1;
+            apply(2,GetEffectiveLayout());
+            OOT3D::HDFont::custom_number_atlases=0;
+            assert(m.words==initial);
+        }
+        OneTracking middle;
+        middle.Add(30,false);middle.Add(10,false);middle.Add(20,true);
+        assert(middle.Offset(10)==0 && middle.Offset(20)==-.375f && middle.Offset(30)==-.75f);
+        assert(!IsOneCell(12.f/256,12.f/256));
+    }
     // Counter-local controls compose with the shared HUD pose. Native text
     // uses only the icon gap; HD-only offsets, scale and advance are dormant.
     setup(3);m.words[Main+0x1c]=counter;m.words[counter+8]=helper;regs[4]=counter;
@@ -368,6 +474,11 @@ int main(int argc,char** argv) {
         const auto actual=SubmittedNumberMesh(m,timer_model);assert(actual && actual->hash!=timer_mesh->hash);
         assert(!FindNumberMesh(actual->hash,5));
         apply(8,layout);assert(FindNumberMesh(actual->hash,5)==NumberKind::Ammo);
+        m.words[Action+0x2c]=counter;
+        assert(!IsTimerMesh(actual->hash,5));
+        apply(8,layout);
+        assert(IsTimerMesh(actual->hash,5));
+        m.words[Action+0x2c]=0;
         m.Float(vertices,999); // Stale helper must not change submitted identity.
         assert(SubmittedNumberMesh(m,timer_model)->hash==actual->hash);
     }

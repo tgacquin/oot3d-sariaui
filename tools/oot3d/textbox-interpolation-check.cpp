@@ -93,6 +93,21 @@ int main(int argc,char** argv) {
             prior=native;
         }
     }
+    // Captured opening at 55340–55342. The secondary V offset moves
+    // by 1/30 each update while the actual textbox atlas stays fixed.
+    for(unsigned pane_id:{1u,255u})for(bool single:{false,true}) {
+        T::History<Vertex> history;route.source[3]=pane_id;
+        auto first=vertices(.07f,0);
+        for(auto& v:first)v.tex_coord1[1]=26.f/30;
+        assert(!history.Apply(first,route,55340,6690000,1,2,projection,true,single));
+        auto next=vertices(.37f,.216f);
+        for(auto& v:next)v.tex_coord1[1]=25.f/30;
+        assert(history.Apply(next,route,55341,6721000,1,2,projection,true,single)==single);
+        if(single)assert(std::abs(next[0].position[0]-.22f)<.00001f);
+        next[0].tex_coord0[0]=1;
+        assert(!history.Apply(next,route,55342,6755000,1,2,projection,true,single));
+        assert(!history.Apply(next,route,55343,6788000,1,2,projection,true,!single));
+    }
     for(unsigned pane_id:{0u,1u,2u,256u}) {
         route.source[3]=pane_id;T::History<Vertex> history;
         auto first=vertices(0,.4f);assert(!history.Apply(first,route,20,1000000,1,2,projection));

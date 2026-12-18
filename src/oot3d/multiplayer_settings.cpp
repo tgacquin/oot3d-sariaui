@@ -38,6 +38,20 @@ void DrawNameSettings() {
     ImGui::PopID();
 }
 
+bool EditTunicColor(std::uint32_t& packed) {
+    float rgb[]{float((packed>>16)&255)/255,float((packed>>8)&255)/255,float(packed&255)/255};
+    const bool edited=ImGui::ColorEdit3("Tunic color",rgb,ImGuiColorEditFlags_NoOptions);
+    if(edited) {
+        const auto byte=[](float v){return std::uint32_t(std::clamp(v,0.f,1.f)*255+.5f);};
+        packed=(byte(rgb[0])<<16)|(byte(rgb[1])<<8)|byte(rgb[2]);
+    }
+    if(ImGui::Button("Randomize tunic color")) {
+        packed=Randomizer::RandomTunicColor(packed);
+        return true;
+    }
+    return edited;
+}
+
 void Draw() {
     const auto [saved,state]=Get();
     ImGui::Text("%s",state.role==1?"Hosting":state.role==2?"Connected":state.busy?"Working...":"Not connected");
@@ -59,11 +73,9 @@ void Draw() {
     if(ImGui::Checkbox("Use player tunic color",&color_enabled)) {
         Randomizer::player_color_enabled=color_enabled;Randomizer::dirty=true;
     }
-    const auto packed=Randomizer::player_color.load();
-    float rgb[]{float((packed>>16)&255)/255,float((packed>>8)&255)/255,float(packed&255)/255};
-    if(ImGui::ColorEdit3("Tunic color",rgb,ImGuiColorEditFlags_NoOptions)) {
-        const auto byte=[](float v){return std::uint32_t(std::clamp(v,0.f,1.f)*255+.5f);};
-        Randomizer::player_color=(byte(rgb[0])<<16)|(byte(rgb[1])<<8)|byte(rgb[2]);
+    auto packed=Randomizer::player_color.load();
+    if(EditTunicColor(packed)) {
+        Randomizer::player_color=packed;
         Randomizer::player_color_enabled=true;Randomizer::dirty=true;
     }
     ImGui::TextWrapped("Other players see this color too. Tunic abilities stay the same.");

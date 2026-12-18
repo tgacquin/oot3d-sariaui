@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "oot3d/hd_text.h"
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -65,6 +66,8 @@ struct Layout : std::array<Pose, ElementCount> {
     bool hd_numbers_bold = false;
     bool hd_rupee_numbers = true;
     float counter_distance=20; // Vertical distance between the two native counter pivots at 1x.
+    bool bounce_rupees=false;
+    bool rupee_leading_zeros=false;
     float rupee_number_gap = 0; // Additional icon-to-counter gap before group scaling.
     Pose hd_rupee_text{}; // Local adjustment of digits only, relative to the Rupees pose.
     float hd_rupee_spacing = 0; // Additional digit advance before text/group scaling.
@@ -242,13 +245,17 @@ inline void ScaleAboutHearts(float& x,float& y,float pivot_x,float pivot_y,
     x+=(pivot_x+x-(12+hearts.x))*(scale-1);
     y+=(pivot_y+y-(10+hearts.y))*(scale-1);
 }
-inline Layout GetEffectiveLayout(HDFont::NumberAtlas atlas=HDFont::NumberAtlas::HUD) {
+// Geometry is built before the renderer binds the surface. Use the same
+// replacement policy for both so pack digits keep the entire native layout.
+inline Layout GetNumberLayout(bool custom_surface) {
     auto result=GetLayout();
-    if(HDFont::CustomNumberAtlas(atlas)) {
-        result.hd_timer_spacing=0;
-        result.hd_rupee_spacing=result.hd_ammo_spacing=result.hd_score_spacing=result.hd_skulltula_spacing=0;
-    }
+    result.hd_numbers=HDText::MayReplace(custom_surface) && UserHUD::HDNumbers(result.hd_numbers);
+    return result;
+}
+inline Layout GetEffectiveLayout(HDFont::NumberAtlas atlas=HDFont::NumberAtlas::HUD) {
+    auto result=GetNumberLayout(HDFont::CustomNumberAtlas(atlas));
     const auto personal=result.PlayerAdjustments();
+    result.bounce_rupees=personal.bounce_rupees;
     result.overall_opacity=personal.overall_opacity;
     result.minimap_opacity=personal.minimap_opacity;
     const auto offsets=UserHUD::EffectiveOffsets(personal,result.overall_scale*personal.overall_scale);
@@ -269,7 +276,6 @@ inline Layout GetEffectiveLayout(HDFont::NumberAtlas atlas=HDFont::NumberAtlas::
     for(unsigned i=0;i<result.size();++i)
         if(i!=AButton && i!=Keys && i!=Rupees)result[i]=UserHUD::Apply(result[i],offsets[i]);
     result.magic_padding_ratio=authored_magic_scale/result[Magic].scale;
-    result.hd_numbers=UserHUD::HDNumbers(result.hd_numbers);
     PlaceTimerAndCarrots(result,authored_timer_scale,offsets.overall_scale);
     if(result[Hearts].scale!=authored_heart_scale && authored_heart_scale>0) {
         const float ratio=result[Hearts].scale/authored_heart_scale;
@@ -280,6 +286,10 @@ inline Layout GetEffectiveLayout(HDFont::NumberAtlas atlas=HDFont::NumberAtlas::
         }
     }
     if(offsets.heart_spacing!=0)result.heart_spacing=std::clamp(result.heart_spacing+offsets.heart_spacing,-8.f,20.f);
+    if (!personal.heart_outlines) {
+        result.heart_contours.outline.enabled = false;
+        result.heart_contours.double_defense.enabled = false;
+    }
     result.outside_minimap=UserHUD::Apply(result.outside_minimap,offsets[UserHUD::OutsideMinimap]);
     if(offsets.magic_height!=0)result.magic_height=offsets.magic_height;
     if(offsets.magic_outer_thickness!=0) {

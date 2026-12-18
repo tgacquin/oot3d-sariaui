@@ -61,21 +61,25 @@ int main() {
     m.words[action_model]=0x4ebd60;m.words[action_model+4]=mesh;
     m.words[helper]=8;m.words[helper+0x18]=src;
     for(unsigned i=0;i<128;++i){m.Float(src+4*i,(i%4==3)?.8f:.25f);m.Float(dst+4*i,-1);}
+    const auto copy=[&](U32 mesh,U32 dst,U32 src,U32 size,float opacity) {
+        InstrumentFade fade;fade.opacity=opacity;
+        return CopyActionColors(m,mesh,dst,src,size,fade,false,0);
+    };
     const auto before=m.words;
-    assert(CopyArrows(m,mesh,dst,src,512,.5f));
+    assert(copy(mesh,dst,src,512,.5f));
     for(unsigned i=0;i<128;++i) {
         assert(m.words.at(src+4*i)==before.at(src+4*i));
         const bool arrow=i>=32 && i<64 && i%4==3;
         assert(Near(m.Float(dst+4*i),arrow?.4f:m.Float(src+4*i)));
     }
-    assert(CopyArrows(m,mesh,dst,src,512,.5f));
+    assert(copy(mesh,dst,src,512,.5f));
     assert(Near(m.Float(dst+35*4),.4f)); // No compounded fade.
-    assert(CopyArrows(m,mesh,dst,src,512,0));assert(m.Float(dst+35*4)==0);
+    assert(copy(mesh,dst,src,512,0));assert(m.Float(dst+35*4)==0);
     const auto hidden=m.words;
-    assert(!CopyArrows(m,mesh+4,dst,src,512,.5f));assert(m.words==hidden);
-    assert(!CopyArrows(m,mesh,dst,src,256,.5f));
-    assert(!CopyArrows(m,mesh,src,src,512,.5f));
-    assert(!CopyArrows(m,mesh,dst,src,512,1)); // Native copy restores arrows.
+    assert(!copy(mesh+4,dst,src,512,.5f));assert(m.words==hidden);
+    assert(!copy(mesh,dst,src,256,.5f));
+    assert(!copy(mesh,src,src,512,.5f));
+    assert(!copy(mesh,dst,src,512,1)); // Native copy restores arrows.
     // Room/floor replacement: old map pending teardown, absent map, async
     // load, zero-alpha first frame, then native fade-in. The A button shares
     // the upload but must remain untouched throughout.
@@ -88,7 +92,7 @@ int main() {
     map_fade(1);assert(DungeonMarkerOpacity(m)==1);
     const auto arrows=[&](float alpha) {
         const auto original=m.words;
-        assert(CopyArrows(m,mesh,dst,src,512,1));
+        assert(copy(mesh,dst,src,512,1));
         for(unsigned i=0;i<128;++i) {
             assert(m.words.at(src+4*i)==original.at(src+4*i));
             const bool arrow=i>=32 && i<64 && i%4==3;
@@ -101,11 +105,11 @@ int main() {
     m.words[Owner+8]=0;arrows(0);m.words[Owner+8]=model;
     m.words[Owner+0x58]=1;arrows(0);m.words[Owner+0x58]=0;
     for(float alpha:{0.f,.1f,.5f,.9f}) {map_fade(alpha);arrows(alpha);}
-    map_fade(1);assert(!CopyArrows(m,mesh,dst,src,512,1));
+    map_fade(1);assert(!copy(mesh,dst,src,512,1));
     // Existing scene fades are capped, not multiplied a second time.
     m.Float(model+0xfc,.4f);arrows(.4f);m.Float(model+0xfc,1);
     map_fade(0);m.words[Owner+0x50]=0;
-    assert(DungeonMarkerOpacity(m)==1 && !CopyArrows(m,mesh,dst,src,512,1)); // Overworld unchanged.
+    assert(DungeonMarkerOpacity(m)==1 && !copy(mesh,dst,src,512,1)); // Overworld unchanged.
     auto personal=UserHUD::GetLayout();personal.overall_opacity=.5f;personal.minimap_opacity=.25f;
     UserHUD::SetLayout(personal,false);
     m.words[renderer+0x354]=model;
@@ -114,12 +118,12 @@ int main() {
         m.Float(stack+0x38,.8f);
         HUD::Handle(m,regs,8,HUD::GetEffectiveLayout(),routing);
         assert(Near(m.Float(stack+0x38),.1f));
-        assert(CopyArrows(m,mesh,dst,src,512,1));
+        assert(copy(mesh,dst,src,512,1));
         assert(Near(m.Float(dst+35*4),.2f) && Near(m.Float(dst+3*4),m.Float(src+3*4)));
     }
     UserHUD::SetLayout({},false);
     m.Float(src+35*4,std::numeric_limits<float>::quiet_NaN());
-    const auto invalid=m.words;assert(!CopyArrows(m,mesh,dst,src,512,.5f));assert(m.words==invalid);
+    const auto invalid=m.words;assert(!copy(mesh,dst,src,512,.5f));assert(m.words==invalid);
     Reset();
     std::cout<<"Minimap requests, instant hide/show, native material preservation and isolated arrow uploads passed\n";
 }

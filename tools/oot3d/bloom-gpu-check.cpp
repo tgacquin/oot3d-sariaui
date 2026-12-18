@@ -50,7 +50,7 @@ static void CheckBloom(const Vulkan::Instance& instance,Vulkan::Scheduler& sched
         const Vulkan::SceneEffects::DepthInput depth_input{depth.Image(),depth.DepthView(),depth.Aspect()};
         for(bool with_depth:{false,true}) {
             Vulkan::Framebuffer target(runtime,{},&color,with_depth?&depth:nullptr);
-            const auto paint=[&](float intensity, int stripe_x = 0, bool fxaa = false, bool diagonal = false, bool ridge = false, int ridge_offset = 0) {
+            const auto paint=[&](float intensity, int stripe_x = 0, bool fxaa = false, bool diagonal = false, bool ridge = false, int ridge_offset = 0, bool full_scene = false, bool transfer = false) {
                 const auto begin=[&]{manager.BeginRendering(&target,color.GetScaledRect());};
                 const auto rectangle=[&](vk::Rect2D rect,float luminance) {
                     scheduler.Record([rect,luminance](vk::CommandBuffer cmd) {
@@ -85,10 +85,17 @@ static void CheckBloom(const Vulkan::Instance& instance,Vulkan::Scheduler& sched
                     rectangle(cliff,.24f);clear_depth(cliff,.55f);
                     // A foreground object exactly matches sky color. Only depth distinguishes it.
                     rectangle({{int(width/2),int(height*3/4)},{12,12}},.84f);
-                    if(intensity>0 || fxaa) {
+                    if(transfer) {
+                        auto stale=sky;stale.depth=vk::Image{};
+                        Require(!effects.FinishSky(color,depth,stale,{fxaa,intensity}),"accepted stale depth");
+                        Require(!effects.FinishSky(color,depth,sky,{fxaa,0}),"fallback ignored disabled bloom");
+                        Require(effects.FinishSky(color,depth,sky,{fxaa,intensity}),"display transfer bloom failed");
+                        begin();
+                    } else if(intensity>0 || fxaa) {
                         const Vulkan::SceneEffects::Options options{fxaa,intensity};
                         Require(effects.Prepare(color.Image(),target.ImageView(VideoCore::SurfaceType::Color),
-                            region.extent,region,options,&sky,&depth_input),"sky composite preparation failed");
+                            region.extent,region,options,full_scene ? nullptr : &sky,
+                            full_scene ? nullptr : &depth_input),"sky composite preparation failed");
                         begin();effects.Composite(target.RenderPass(),region,options);
                     } else begin();
                     rectangle({{0,int(height/2)},{12,12}},.5f); // Label covering the actual halo.
@@ -122,6 +129,9 @@ static void CheckBloom(const Vulkan::Instance& instance,Vulkan::Scheduler& sched
             const auto ridge_off=paint(0,0,false,false,true);
             const auto ridge_max=paint(1,0,false,false,true);
             const auto ridge_on=paint(.55f,0,false,false,true);
+            Require(paint(.55f,0,false,false,true,0,false,true)==ridge_on,"transfer changed skyline glow");
+            Require(paint(1,0,true,false,true,0,false,true)==paint(1,0,true,false,true),
+                    "transfer changed FXAA or full intensity glow");
             const auto pixel=[&](const auto& buffer,unsigned x,unsigned y) {return buffer[(y*width+x)*4];};
             const auto delta=[&](unsigned x,unsigned y) {
                 return int(pixel(ridge_on,x,y))-int(pixel(ridge_off,x,y));
@@ -139,6 +149,22 @@ static void CheckBloom(const Vulkan::Instance& instance,Vulkan::Scheduler& sched
             Require(delta(width/2,height*3/4)==0 && delta(width/2-1,height*3/4)==0,"occluded sky emitted glow");
             Require(delta(5,height/2+3)==0,"HUD overlay received skyline bloom");
             std::cout<<"Ridge at "<<scale<<"x, 55% intensity: cliff edge +"<<edge<<"/255, flat sky +"<<sky_lift<<"/255\n";
+            // A dark cliff contributes no highlights in the original full-scene pass.
+            // Its halo should match the sky-only pass at the edge and through the falloff.
+            if (scale == 4) {
+                const auto original=paint(.45f,0,false,false,true,0,true);
+                const auto current=paint(.45f,0,false,false,true);
+                for (unsigned distance : {0u,1u,2u,4u,8u}) {
+                    const auto y=height/2+distance*scale;
+                    const int base=pixel(ridge_off,width/2,y);
+                    const int old_lift=pixel(original,width/2,y)-base;
+                    const int new_lift=pixel(current,width/2,y)-base;
+                    std::cout<<"Ridge at +"<<distance<<", 45%: full scene "<<old_lift
+                             <<", visible sky "<<new_lift<<'\n';
+                    Require(std::abs(old_lift-new_lift)<=2,"skyline halo diverged from full-scene bloom");
+                }
+                continue;
+            }
             const auto plain=paint(0),low=paint(.45f),high=paint(1);
             unsigned glow_pixels=0,brighter=0;
             for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x) {
@@ -215,6 +241,7 @@ int main(int argc,char** argv) {
         HeadlessWindow window;Vulkan::Instance instance(window,0);Vulkan::Scheduler scheduler(instance);
         scheduler.RegisterOnSubmit([]{});scheduler.RegisterOnDispatch([]{});
         CheckBloom(instance,scheduler,1);
+        CheckBloom(instance,scheduler,4);
         CheckBloom(instance,scheduler,5);
         CheckBloom(instance,scheduler,5,480); // 2400x2000 target from the right-stick capture.
         return 0;

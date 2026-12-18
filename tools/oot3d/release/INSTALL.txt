@@ -1,14 +1,17 @@
 SariaUI preview package
 
-Place exactly one supported Ocarina of Time 3D game dump (.cci or .3ds) beside
-the application, then launch SariaUI. It opens the game automatically and exits
-silently if the game is missing or multiple dumps are present. No game, saves,
+Place one Ocarina of Time 3D USA or Europe Rev 1 dump (.cci or .3ds) beside
+the application, then launch SariaUI. If the game is missing or multiple files
+match, SariaUI shows the folder and any conflicting names. No game, saves,
 keys, multiplayer profiles or developer settings are included. Saves, settings,
 custom textures and randomizer data are stored in a user folder beside the
 application (beside SariaUI.app on macOS, not inside it). Keep the release in
 a writable folder. To update, close SariaUI, back up user, extract the new
 release separately, then copy your entire user folder and game beside the
 new application.
+
+The first launch after this update resets your HUD layout and counters to the
+new defaults. Customize them again in F1. Later launches keep your changes.
 
 F1 opens player settings. F2 and the developer editor are unavailable.
 Controllers are configured automatically; custom bindings are preserved.

@@ -22,6 +22,7 @@ inline std::atomic<int> multiplayer_stage{-2};
 // Personal cosmetics stay outside the seed/package and copied save data.
 inline std::atomic<bool> player_color_enabled{false};
 inline std::atomic<std::uint32_t> player_color{0x64ff64};
+std::uint32_t RandomTunicColor(std::uint32_t previous);
 inline std::uint32_t PlayerColor() {return player_color_enabled.load()?0xa5000000u|player_color.load():0;}
 struct Package {
     QJsonObject json;

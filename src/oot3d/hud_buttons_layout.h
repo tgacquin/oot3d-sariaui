@@ -15,7 +15,8 @@ struct Layout {
     float minigame_b_x=0; // Extra screen-space offset; ordinary B stays unchanged.
     PausePrompts::Pose b_ammo{}; // Independent placement within the B item group.
     float item_x=0,item_y=0,item_scale=1;
-    float counter_scale=1,counter_x=0,counter_y=0;
+    // Bottom-right digit anchors relative to the bubble, independent of its icon.
+    PausePrompts::Pose native_counts{},hd_counts{};
     float diamond_rotation=0,diamond_spacing=34;
     PausePrompts::Pose item_labels{},item_icons{};
     std::array<Button,Count> buttons{{{true,{336,215.5f,1}},

@@ -16,6 +16,7 @@
 #include "oot3d/loading_icon_assets.h"
 #include "oot3d/randomizer/file_status.h"
 #include "oot3d/room_player_icon.h"
+#include "oot3d/world_map_assets.h"
 #include "oot3d/multiplayer_loading.h"
 
 namespace OOT3D::FileSelect {
@@ -1835,7 +1836,7 @@ struct Hook {
     GuestUI::Hook<FileStatusText::Geometry,FileStatusText::Width,FileStatusText::Height> status_text;
     GuestUI::Hook<SeedShadowGeometry,8,8> seed_shadow;
     GuestUI::Hook<LoadingIcon::Geometry,64,64,4> loading_icon;
-    GuestUI::Hook<RoomPlayerIcon::Geometry,RoomPlayerIcon::Width,RoomPlayerIcon::Height> player_icon;
+    GuestUI::Hook<RoomPlayerIcon::Geometry,RoomPlayerIcon::Width,RoomPlayerIcon::Height,RoomPlayerIcon::Format> player_icon;
     RoomPlayerIcon::Geometry player_icon_geometry;
     float player_count_alpha=0;
     unsigned displayed_players=0;
@@ -2133,12 +2134,11 @@ struct Hook {
                 }
                 if(!name_frame && !RoomJoin::HideFiles() && (!quest_frame || return_frame))
                     RandomizerBadges(m,status_geometry,*status_assets,atlas_geometry,frame_layout,bounds,randomizer_badges.visible);
-                if(player_count_alpha>0 && RoomPlayerIcon::GetPixels()) {
+                if(player_count_alpha>0 && WorldMap::dungeon_atlas_pixels.load()) {
                     const auto p=PausePrompts::Valid(frame_layout.player_count)?frame_layout.player_count:PausePrompts::Pose{};
                     const float x=ScreenLeft()+16+p.x,y=20+p.y,s=p.scale;
                     const float a=player_count_alpha*alpha;
-                    player_icon_geometry.Add(x,y,20*s,20*s,8.f/32,8.f/32,24.f/32,24.f/32);
-                    for(unsigned v=0;v<4;++v)player_icon_geometry.colors[v*4+3]=a;
+                    player_icon_geometry=RoomPlayerIcon::Portrait(x,y,20*s,a);
                     const auto label=FileStatusText::Text(*status_assets,std::to_string(displayed_players),x+24*s,y+18*s,60*s,.9f*s);
                     const unsigned n=status_geometry.count;
                     if((n+label.count)*12<=status_geometry.positions.size()) {
@@ -2204,7 +2204,7 @@ struct Hook {
     }
     template<class M,class R> void FinishStatus(M& m,R& r) {
         status_assets.reset();assets.reset();
-        if(player_icon_geometry.count)if(const auto pixels=RoomPlayerIcon::GetPixels()) {
+        if(player_icon_geometry.count)if(const auto pixels=WorldMap::dungeon_atlas_pixels.load()) {
             player_icon.Begin(m,r,entry,player_icon_geometry,*pixels,source);
             if(player_icon.Pending()){stage=Stage::PlayerCount;return;}
         }
