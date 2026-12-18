@@ -2005,7 +2005,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed, bool hud_colors) {
     if (effects_boundary) {
         const auto rect=fb_helper.DrawRect();
         const auto size=res_cache.GetSurface(framebuffer->color_id).RealExtent();
-        effects_region={{s32(rect.left),s32(rect.bottom)},{rect.GetWidth(),rect.GetHeight()}};
+        effects_region = vk::Rect2D{{s32(rect.left), s32(rect.bottom)}, {rect.GetWidth(), rect.GetHeight()}};
         PauseBackdrop(0,framebuffer->Images()[0],{size.width,size.height},effects_region,backdrop_page,
                       framebuffer->Format(SurfaceType::Color)==VideoCore::PixelFormat::RGBA8);
     }
