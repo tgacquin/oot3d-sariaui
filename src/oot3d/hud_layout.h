@@ -7,6 +7,7 @@
 #include <algorithm>
 #include "oot3d/user_hud.h"
 #include "oot3d/hud_buttons_layout.h"
+#include "oot3d/dpad_layout.h"
 #include "oot3d/hd_rupee_font.h"
 
 namespace OOT3D::HUD {
@@ -179,10 +180,12 @@ inline ButtonPlacement PlaceButtons(Pose a,HUDButtons::Layout buttons,const User
 inline ButtonPlacement EffectiveButtons(const Pose& a,const HUDButtons::Layout& buttons,
                                         const UserHUD::Layout& personal,const UserHUD::Layout& offsets) {
     auto placed=PlaceButtons(a,buttons,offsets);
-    if(offsets.overall_scale!=1) {
-        // Measure both layouts after local size limits, offsets and padding.
-        // Keep the actual outside edges fixed while the entire cluster resizes.
-        const auto reference=PlaceButtons(a,buttons,UserHUD::EffectiveOffsets(personal,1)).TopRight();
+    if(offsets.button_scale!=0) {
+        // Both sliders share one top-right anchor. Measure it with both scales
+        // neutral while preserving padding, translations and individual sizes.
+        auto unscaled=personal;
+        unscaled.button_scale=0;
+        const auto reference=PlaceButtons(a,buttons,UserHUD::EffectiveOffsets(unscaled,1)).TopRight();
         const auto actual=placed.TopRight();
         const float dx=reference[0]-actual[0],dy=reference[1]-actual[1];
         placed.action.x+=dx;placed.action.y+=dy;
@@ -238,12 +241,14 @@ inline void PlaceTimerAndCarrots(Layout& hud,float authored_scale,float overall)
     carrots.y=std::min(carrots.y,timer_top-2.f-shadow-12.f*carrots.scale-20.f);
 }
 static_assert(static_cast<int>(Carrots)==static_cast<int>(UserHUD::Carrots));
-// Scale a routed top-left HUD pivot about the authored heart origin (12,10).
-// Apply player offsets and edge padding after this transform.
-inline void ScaleAboutHearts(float& x,float& y,float pivot_x,float pivot_y,
-                             const Pose& hearts,float scale) {
-    x+=(pivot_x+x-(12+hearts.x))*(scale-1);
-    y+=(pivot_y+y-(10+hearts.y))*(scale-1);
+// Native 0x4698a0 creates the shard and its animated glow around this shared pivot.
+constexpr float ShardAnchorX=36, ShardAnchorY=34;
+// Scale from the authored heart origin before applying personal offsets and padding.
+inline float ScaleShiftX(float center,const Pose& hearts,float scale) {
+    return (center-(12+hearts.x))*(scale-1);
+}
+inline float ScaleShiftY(float center,const Pose& hearts,float scale) {
+    return (center-(10+hearts.y))*(scale-1);
 }
 // Geometry is built before the renderer binds the surface. Use the same
 // replacement policy for both so pack digits keep the entire native layout.
@@ -260,17 +265,20 @@ inline Layout GetEffectiveLayout(HDFont::NumberAtlas atlas=HDFont::NumberAtlas::
     result.minimap_opacity=personal.minimap_opacity;
     const auto offsets=UserHUD::EffectiveOffsets(personal,result.overall_scale*personal.overall_scale);
     if(offsets.overall_scale!=1) {
-        // After native screen routing, hearts pivot at (12,10) and magic at
-        // (12,36), plus their authored offsets. Scale both around the heart
-        // anchor so their gap grows with them, including a second heart row.
-        // User translations and edge padding remain applied afterward.
-        ScaleAboutHearts(result[Magic].x,result[Magic].y,12,36,result[Hearts],offsets.overall_scale);
+        const auto& hearts=result[Hearts];
+        auto& magic=result[Magic];
+        magic.x+=ScaleShiftX(12+magic.x,hearts,offsets.overall_scale);
+        magic.y+=ScaleShiftY(36+magic.y,hearts,offsets.overall_scale);
+        // Move the shard with the D-pad column. Only their vertical gap scales.
+        auto& shard=result[ShardAgony];
+        shard.x+=ScaleShiftX(DPad::CenterX+DPad::GetLayout().group.x,hearts,offsets.overall_scale);
+        shard.y+=ScaleShiftY(ShardAnchorY+shard.y,hearts,offsets.overall_scale);
     }
     PlaceCounters(result,personal,offsets.overall_scale);
     const float authored_timer_scale=result[Timer].scale;
     const float authored_magic_scale=result[Magic].scale;
     const float authored_heart_scale=result[Hearts].scale;
-    if(offsets.button_scale!=0 || offsets.overall_scale!=1)
+    if(offsets.button_scale!=0)
         result[AButton]=EffectiveButtons(result[AButton],HUDButtons::GetLayout(),personal,offsets).action;
     else result[AButton]=UserHUD::Apply(result[AButton],offsets[AButton]);
     for(unsigned i=0;i<result.size();++i)
@@ -314,3 +322,23 @@ inline Layout GetEffectiveLayout() {
     return HUD::EffectiveButtons(hud[HUD::AButton],GetLayout(),personal,offsets).buttons;
 }
 }
+
+namespace OOT3D::DPad {
+inline Layout GetEffectiveLayout() {
+    auto result=GetLayout();
+    const auto hud=HUD::GetLayout();
+    const auto personal=hud.PlayerAdjustments();
+    const float overall=hud.overall_scale*personal.overall_scale;
+    const auto a=UserHUD::EffectiveOffsets(personal,overall)[UserHUD::DPad];
+    auto& p=result.group;
+    p.x+=HUD::ScaleShiftX(CenterX+p.x,hud[HUD::Hearts],overall);
+    p.y+=HUD::ScaleShiftY(CenterY+p.y,hud[HUD::Hearts],overall);
+    p.x=std::clamp(p.x+a.x,-400.f,400.f);
+    p.y=std::clamp(p.y+a.y,-240.f,240.f);
+    if(a.scale!=0) {
+        p.scale_x=std::clamp(p.scale_x*UserHUD::Factor(a),.1f,4.f);
+        p.scale_y=std::clamp(p.scale_y*UserHUD::Factor(a),.1f,4.f);
+    }
+    return result;
+}
+} // namespace OOT3D::DPad

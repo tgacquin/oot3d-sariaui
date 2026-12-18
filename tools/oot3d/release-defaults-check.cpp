@@ -183,6 +183,23 @@ int main(int argc, char** argv) {
         Check(profile.value("Graphics/bloom_intensity").toInt() == 45);
     }
 
+    // The new shard default must not repeat the HUD reset or move customized columns.
+    for (float offset : {0.f, 6.8f}) {
+        const auto path = root + "/shard-" + QString::number(offset);
+        QSettings profile(EditorFile(path, true), QSettings::IniFormat);
+        profile.setValue(VersionKey, 9);
+        profile.setValue("HUD/dpad/group/x", -17.1f);
+        profile.setValue("HUD/shard_agony/x", -26.6f);
+        profile.setValue("UserHUD/shard_agony/x", offset);
+        profile.setValue("UserHUD/buttons/group_x", 13);
+        profile.sync();
+        Check(Prepare(path, true));
+        profile.sync();
+        Check(profile.value("HUD/shard_agony/x").toFloat() == (offset == 0 ? -17.1f : -26.6f));
+        Check(profile.value("UserHUD/shard_agony/x").toFloat() == offset);
+        Check(profile.value("UserHUD/buttons/group_x").toInt() == 13);
+    }
+
     // Compare every embedded HUD key on upgrade with a clean player profile.
     // Include the initial release (3), preview builds and unversioned users.
     for (int version = 0; version < HUDResetVersion; ++version) {

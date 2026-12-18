@@ -24,8 +24,7 @@ constexpr U32 SkulltulaCounter = 0x50446c+8;
 constexpr float MinimapAnchorX = 40, MinimapAnchorY = 204;
 constexpr float TimerAnchorX=159, TimerAnchorY=216, MinigameAnchorX=200, MinigameAnchorY=216;
 // 0x469590 creates the targeting hint at (341,5)..(396,60).
-// 0x4698a0 creates the Shard of Agony and its separately animated glow.
-constexpr float ShardAnchorX=36, ShardAnchorY=34, TargetAnchorX=368.5f, TargetAnchorY=32.5f;
+constexpr float TargetAnchorX=368.5f, TargetAnchorY=32.5f;
 template<class M> std::optional<Element> AuxiliaryModel(M& m,U32 model) {
     if(!Pointer(model,0x1e4) || m.Read(model)!=std::optional<U32>{0x4ebd60})return {};
     if(m.Read(Action+0x78)==std::optional<U32>{model})return TargetIndicator;

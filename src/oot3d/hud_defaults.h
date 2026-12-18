@@ -17,7 +17,7 @@ inline HUD::Layout Basic() {
     l[HUD::Keys]={-13.5f,12.1999998f,0.639999986f};
     l[HUD::Timer]={0.f,0.f,1.f};
     l[HUD::Minigame]={0.f,0.699999988f,1.f};
-    l[HUD::ShardAgony]={-26.6000004f,68.9000015f,0.519999981f};
+    l[HUD::ShardAgony]={-25.1000004f,68.9000015f,0.519999981f};
     l[HUD::TargetIndicator]={400.f,0.f,0.100000001f};
     l.outside_minimap={272.600006f,56.7999992f,0.899999976f};
     l.heart_spacing=-2.70000005f;

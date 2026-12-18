@@ -96,26 +96,43 @@ int main() {
     stack[HUD::Magic]={-7.8f,2.f,.67f};
     stack.magic_height=1.86f;stack.magic_border=.62f;
     auto pad=dpad;
-    pad.group={-21.1f,-22.9f,.6f,.6f};
-    DPad::SetLayout(pad,false);
-    HUD::SetLayout(stack,false);
     const auto clearance=[] {
         const auto h=HUD::GetEffectiveLayout();
         const auto p=DPad::GetEffectiveLayout().group;
+        const auto shard=h[HUD::ShardAgony];
         const float bar_bottom=36+h[HUD::Magic].y+4*(h.magic_height+h.magic_border)*h[HUD::Magic].scale;
+        // The native 48px shard has 3 transparent rows on each edge.
+        const float shard_top=HUD::ShardAnchorY+shard.y-21*shard.scale;
         return std::array{DPad::CenterY+p.y-30*p.scale_y-bar_bottom,
-                          DPad::CenterX+p.x-30*p.scale_x-(12+h[HUD::Hearts].x)};
+                          DPad::CenterX+p.x-30*p.scale_x-(12+h[HUD::Hearts].x),
+                          shard_top-(DPad::CenterY+p.y+30*p.scale_y),
+                          HUD::ShardAnchorX+shard.x-(DPad::CenterX+p.x)};
     };
-    const auto normal=clearance();
-    assert(normal[0]>0);
-    for(float authored:{.824f,1.f,1.5f,2.f})for(float user:{.5f,1.f,2.f}) {
-        stack.overall_scale=authored;stack.padding={3,0,4,0};
+    for(auto group:{DPad::Pose{-21.1f,-22.9f,.6f,.6f},DPad::Pose{-17.1f,-14.1f,.6f,.6f}}) {
+        pad.group=group;DPad::SetLayout(pad,false);
+        stack[HUD::ShardAgony].x=-17.1f;
+        stack.overall_scale=1;UserHUD::SetLayout({},false);
         HUD::SetLayout(stack,false);
-        UserHUD::Layout settings{};settings.overall_scale=user;settings.top=2;settings.left=5;
-        UserHUD::SetLayout(settings,false);
-        const auto scaled=clearance();
-        assert(Near(scaled[0],normal[0]*authored*user));
-        assert(Near(scaled[1],normal[1]*authored*user));
+        const auto normal=clearance();
+        assert(normal[0]>0 && normal[2]>0);
+        for(float authored:{.824f,.9446435f,1.f,1.5f,2.f})for(float user:{.5f,1.f,1.5f,2.f}) {
+            stack.overall_scale=authored;stack.padding={3,0,4,0};
+            HUD::SetLayout(stack,false);
+            UserHUD::Layout settings{};settings.overall_scale=user;settings.top=2;settings.left=5;
+            UserHUD::SetLayout(settings,false);
+            const auto scaled=clearance();
+            assert(Near(scaled[0],normal[0]*authored*user));
+            assert(Near(scaled[1],normal[1]*authored*user));
+            // At 3x and above the offscreen shard hits the HUD translation limit.
+            if(authored*user>=3)assert(HUD::GetEffectiveLayout()[HUD::ShardAgony].y==240);
+            else assert(Near(scaled[2],normal[2]*authored*user));
+            assert(Near(scaled[3],normal[3]));
+            // Aligning the centers by hand must work at every scale, too.
+            settings[UserHUD::DPad].x=3;
+            settings[UserHUD::ShardAgony].x=3-normal[3];
+            UserHUD::SetLayout(settings,false);
+            assert(Near(clearance()[3],0));
+        }
     }
     DPad::SetLayout(dpad,false);HUD::SetLayout(baseline,false);UserHUD::SetLayout({},false);
     // Overall scale reaches every HUD group once, composes with local scales,
@@ -164,8 +181,14 @@ int main() {
     const auto corner=[] {
         const auto a=HUD::GetEffectiveLayout()[HUD::AButton];
         std::array edges{HUD::ActionAnchorX+a.x+19*a.scale,HUD::ActionAnchorY+a.y-19*a.scale};
-        const auto geometry=HUDButtons::MakeGeometry(HUDButtons::GetEffectiveLayout(),{},1,false);
-        assert(geometry.circles.count==9);
+        const auto layout=HUDButtons::GetEffectiveLayout();
+        const auto geometry=HUDButtons::MakeGeometry(layout,{},1,false);
+        // Even a culled B bubble participates in the shared anchor.
+        if(geometry.circles.count==8) {
+            const auto b=layout.buttons[HUDButtons::B].pose;
+            assert(b.x+24*b.scale<0);
+            edges[1]=std::min(edges[1],b.y-23.5f*b.scale);
+        } else assert(geometry.circles.count==9);
         for(unsigned i=0;i<geometry.circles.count*12;i+=3) {
             edges[0]=std::max(edges[0],geometry.circles.positions[i]);
             edges[1]=std::min(edges[1],geometry.circles.positions[i+1]);
@@ -174,16 +197,20 @@ int main() {
     };
     UserHUD::Layout player;
     player.top=4;player.right=7;player.bottom=3;player.left=11;
-    player.button_scale=20;player[UserHUD::XButton]={7,-5,35};
+    player[UserHUD::XButton]={7,-5,35};
     player[UserHUD::Rupees].scale=24;
     UserHUD::SetLayout(player,false);
     const auto reference=corner();
     const auto wallet=HUD::GetEffectiveLayout()[HUD::Rupees];
     for(float authored:{.5f,1.f,1.4f,2.f})for(float personal:{.5f,.546f,1.f,2.f}) {
         auto defaults=baseline;defaults.overall_scale=authored;HUD::SetLayout(defaults,false);
-        player.overall_scale=personal;UserHUD::SetLayout(player,false);
-        const auto edges=corner();const auto actual=HUD::GetEffectiveLayout();
-        assert(Near(edges[0],reference[0]) && Near(edges[1],reference[1]));
+        player.overall_scale=personal;
+        for(float percent:{-90.f,-50.f,0.f,20.f,100.f,200.f}) {
+            player.button_scale=percent;UserHUD::SetLayout(player,false);
+            const auto edges=corner();
+            assert(Near(edges[0],reference[0]) && Near(edges[1],reference[1]));
+        }
+        const auto actual=HUD::GetEffectiveLayout();
         assert(Near(actual[HUD::Rupees].x,wallet.x));
         assert(Near(actual[HUD::Rupees].y+18*actual[HUD::Rupees].scale,wallet.y+18*wallet.scale));
         assert(Near(actual[HUD::Hearts].scale,std::clamp(baseline[HUD::Hearts].scale*authored*personal,.1f,3.f)));
@@ -313,8 +340,8 @@ int main() {
     assert(UserHUD::GetLayout()[0].x==0 && UserHUD::GetLayout()[0].y==240 &&
            UserHUD::GetLayout()[0].scale==-90);
     UserHUD::SetLayout({},false);
-    // Shared button scale includes A, B and every item, independently of the D-pad. Individual
-    // screen-space changes must not move another button or shift its group pivot.
+    // Shared button scale includes A, B and every item, independently of the D-pad.
+    // Individual edits should produce the same positions as overall HUD scaling.
     offsets={};offsets.button_scale=50;UserHUD::SetLayout(offsets,false);
     const auto grouped=HUDButtons::GetEffectiveLayout();
     assert(Near(HUD::GetEffectiveLayout()[HUD::AButton].scale,baseline[HUD::AButton].scale*1.5f));
@@ -326,22 +353,29 @@ int main() {
         auto individual=offsets;individual[UserHUD::XButton+i-HUDButtons::X]={7,-9,20};
         UserHUD::SetLayout(individual,false);
         const auto effective=HUDButtons::GetEffectiveLayout();
-        for(unsigned j=HUDButtons::X;j<HUDButtons::Count;++j) {
+        const auto action=HUD::GetEffectiveLayout()[HUD::AButton];
+        individual.button_scale=0;individual.overall_scale=1.5f;
+        UserHUD::SetLayout(individual,false);
+        const auto overall=HUDButtons::GetEffectiveLayout();
+        assert(Same(action,HUD::GetEffectiveLayout()[HUD::AButton]));
+        for(unsigned j=HUDButtons::B;j<HUDButtons::Count;++j) {
             const auto actual=*HUDButtons::ButtonPose(effective,j);
+            assert(Same(actual,*HUDButtons::ButtonPose(overall,j)));
             const auto expected=*HUDButtons::ButtonPose(grouped,j);
-            if(i==j)assert(Near(actual.x,expected.x+7) && Near(actual.y,expected.y-9) && Near(actual.scale,expected.scale*1.2f));
-            else assert(Same(actual,expected));
+            // An edited outer edge can translate the cluster. Only the
+            // selected item should move relative to the other buttons.
+            const auto old_b=grouped.buttons[HUDButtons::B].pose;
+            const auto new_b=effective.buttons[HUDButtons::B].pose;
+            assert(Near(actual.x-new_b.x,expected.x-old_b.x+(i==j?7:0)));
+            assert(Near(actual.y-new_b.y,expected.y-old_b.y-(i==j?9:0)));
+            assert(Near(actual.scale,expected.scale*(i==j?1.2f:1.f)));
         }
     }
-    // All six right-hand buttons scale around their shared authored center.
-    // Their storage conventions differ: A is relative, B is absolute.
+    // Group scale keeps the rendered corner fixed, including edge padding.
     const auto old_a=baseline[HUD::AButton];const auto old_b=buttons.buttons[HUDButtons::B].pose;
     const float ax=HUD::ActionAnchorX+old_a.x,ay=HUD::ActionAnchorY+old_a.y;
-    float center_x=ax+old_b.x,center_y=ay+old_b.y;
-    for(unsigned i=HUDButtons::X;i<HUDButtons::Count;++i) {
-        const auto p=*HUDButtons::ButtonPose(buttons,i);center_x+=p.x;center_y+=p.y;
-    }
-    center_x/=6;center_y/=6;
+    UserHUD::SetLayout({},false);
+    const auto authored_corner=corner();
     for(float percent:{-50.f,0.f,50.f,100.f}) {
         UserHUD::Layout pair;pair.button_scale=percent;pair.top=8;pair.right=12;
         UserHUD::SetLayout(pair,false);
@@ -351,17 +385,16 @@ int main() {
             const float x=HUD::ActionAnchorX+a.x,y=HUD::ActionAnchorY+a.y,factor=1+percent/100;
             assert(Near(x-b.x,(ax-old_b.x)*factor));
             assert(Near(y-b.y,(ay-old_b.y)*factor));
-            float sum_x=x+b.x,sum_y=y+b.y;
             const auto effective=HUDButtons::GetEffectiveLayout();
             for(unsigned i=HUDButtons::X;i<HUDButtons::Count;++i) {
                 const auto p=*HUDButtons::ButtonPose(effective,i);
                 const auto old=*HUDButtons::ButtonPose(buttons,i);
                 assert(Near(p.x-x,(old.x-ax)*factor));
                 assert(Near(p.y-y,(old.y-ay)*factor));
-                sum_x+=p.x;sum_y+=p.y;
             }
-            assert(Near(sum_x/6,center_x-12));
-            assert(Near(sum_y/6,center_y+8));
+            const auto edges=corner();
+            assert(Near(edges[0],authored_corner[0]-12));
+            assert(Near(edges[1],authored_corner[1]+8));
             assert(Same(HUD::GetLayout()[HUD::AButton],old_a));
             assert(Same(HUDButtons::GetLayout().buttons[HUDButtons::B].pose,old_b));
         }
@@ -369,8 +402,10 @@ int main() {
         const auto before_b=HUDButtons::GetEffectiveLayout().buttons[HUDButtons::B].pose;
         pair[UserHUD::AButton]={7,-9,10};UserHUD::SetLayout(pair,false);
         const auto after_a=HUD::GetEffectiveLayout()[HUD::AButton];
-        assert(Near(after_a.x,before_a.x+7) && Near(after_a.y,before_a.y-9));
-        assert(Same(HUDButtons::GetEffectiveLayout().buttons[HUDButtons::B].pose,before_b));
+        const auto after_b=HUDButtons::GetEffectiveLayout().buttons[HUDButtons::B].pose;
+        assert(Near(after_a.x-after_b.x,before_a.x-before_b.x+7));
+        assert(Near(after_a.y-after_b.y,before_a.y-before_b.y-9));
+        assert(Near(after_a.scale,before_a.scale*1.1f) && after_b.scale==before_b.scale);
     }
     // Group translation moves every button once, after scaling, without moving
     // unrelated HUD elements or overwriting individual adjustments.

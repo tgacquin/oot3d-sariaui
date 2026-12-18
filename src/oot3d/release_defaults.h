@@ -11,7 +11,7 @@ namespace OOT3D::ReleaseDefaults {
 inline const QString VersionKey = QStringLiteral("SariaUI/defaults_version");
 // Include profiles from pre-release builds. Later migrations must not repeat this reset.
 inline constexpr int HUDResetVersion = 9;
-inline constexpr int Version = HUDResetVersion;
+inline constexpr int Version = 10;
 
 // F1 owns the shared layout, including the copies of the vitals on pause pages.
 // F3 can choose whether to show HD counters, but cannot move them.
@@ -98,6 +98,10 @@ inline bool Apply(QSettings& settings, const QString& resource, bool runtime, bo
         if (values.contains(key) && settings.value(key).toFloat() == old_value)
             settings.setValue(key, values.value(key));
     };
+    // Center the original shard only if neither horizontal placement was customized.
+    if (!runtime && previous_version < 10 && settings.value("HUD/dpad/group/x").toFloat() == -17.1f &&
+        settings.value("UserHUD/dpad/x").toFloat() == 0 && settings.value("UserHUD/shard_agony/x").toFloat() == 0)
+        update_default(QStringLiteral("HUD/shard_agony/x"), -26.6f);
     if (player && !runtime && previous_version < 3) {
         update_default(QStringLiteral("FileSelect/0/x"), 360.6f);
         update_default(QStringLiteral("FileSelect/0/y"), 211.2f);
