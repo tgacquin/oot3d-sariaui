@@ -2304,6 +2304,7 @@ void GMainWindow::ConnectWidgetEvents() {
         std::clamp(old_distance,0.f,OOT3D::UserHUD::Layout::MaxCounterDistance),0,OOT3D::UserHUD::Layout::MaxCounterDistance);
     hud_layout.padding=OOT3D::UserHUD::ReadPadding(*oot_editor_config,QStringLiteral("HUD/padding/"));
     hud_layout.overall_scale=read_pause_float(QStringLiteral("HUD/overall_scale"),1,.5f,2);
+    hud_layout.button_group_scale=read_pause_float(QStringLiteral("HUD/buttons/group_scale"),0,-90,200);
     OOT3D::UserHUD::LoadAuthoredTitles(*oot_editor_config,hud_layout);
     OOT3D::HUD::SetLayout(hud_layout, upgrade_minimap);
     auto button_layout=OOT3D::HUDDefaults::Buttons();
@@ -3286,6 +3287,7 @@ void GMainWindow::ConnectWidgetEvents() {
         if (OOT3D::HUD::dirty.exchange(false)) {
             const auto layout = OOT3D::HUD::GetLayout();
             oot_editor_config->setValue(QStringLiteral("HUD/overall_scale"),layout.overall_scale);
+            oot_editor_config->setValue(QStringLiteral("HUD/buttons/group_scale"),layout.button_group_scale);
             oot_editor_config->setValue(QStringLiteral("HUD/padding/top"),layout.padding.top);
             oot_editor_config->setValue(QStringLiteral("HUD/padding/bottom"),layout.padding.bottom);
             oot_editor_config->setValue(QStringLiteral("HUD/padding/left"),layout.padding.left);

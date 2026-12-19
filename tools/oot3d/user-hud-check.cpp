@@ -202,6 +202,20 @@ int main() {
     UserHUD::SetLayout(player,false);
     const auto reference=corner();
     const auto wallet=HUD::GetEffectiveLayout()[HUD::Rupees];
+    // F1 +50% and F2 -20% compose to +20% without moving the padded corner.
+    {
+        auto authored=baseline;authored.button_group_scale=50;
+        HUD::SetLayout(authored,false);
+        auto personal=player;personal.button_scale=-20;
+        UserHUD::SetLayout(personal,false);
+        const auto edges=corner();
+        assert(Near(edges[0],reference[0]) && Near(edges[1],reference[1]));
+        assert(Near(HUD::GetEffectiveLayout()[HUD::AButton].scale,baseline[HUD::AButton].scale*1.2f));
+        assert(Near(HUDButtons::GetEffectiveLayout().item_scale,buttons.item_scale*1.2f));
+        assert(UserHUD::GetLayout().button_scale==-20);
+        HUD::SetLayout(baseline,false);
+        UserHUD::SetLayout(player,false);
+    }
     for(float authored:{.5f,1.f,1.4f,2.f})for(float personal:{.5f,.546f,1.f,2.f}) {
         auto defaults=baseline;defaults.overall_scale=authored;HUD::SetLayout(defaults,false);
         player.overall_scale=personal;

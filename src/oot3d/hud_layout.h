@@ -49,12 +49,15 @@ struct AmmoBackdrop {
 inline constexpr std::array NativeMagicFill{2.f/15,1.f,2.f/15};
 struct Layout : std::array<Pose, ElementCount> {
     UserHUD::Padding padding{};
+    float button_group_scale=0; // F1 percentage relative to the authored button poses.
     UserHUD::Layout PlayerAdjustments() const {
         auto personal=UserHUD::GetLayout();
         personal.top+=padding.top;
         personal.bottom+=padding.bottom;
         personal.left+=padding.left;
         personal.right+=padding.right;
+        // Compose F1 and F2 before measuring the shared top-right anchor.
+        personal.button_scale+=button_group_scale*(1.f+personal.button_scale/100.f);
         return personal;
     }
     float overall_opacity=1,minimap_opacity=1; // Player multipliers for gameplay draws.

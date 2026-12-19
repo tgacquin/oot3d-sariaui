@@ -94,11 +94,11 @@ int main(int argc, char** argv) {
         {"FileSelect/0/y", 211.2f, 212.2f}, {"FileSelect/1/y", 224.4f, 224.f},
         {"HUD/overall_scale", .867184042930603f, .944643497467041f},
         {"HUD/padding/left", -3, -1}, {"HUD/padding/top", -2, -1},
-        {"HUD/a_button/x", -84.3f, -80.3f}, {"HUD/buttons/b/x", 249.8f, 254.2f},
+        {"HUD/a_button/x", -84.3f, -78.3f}, {"HUD/buttons/b/x", 249.8f, 256.2f},
         {"HUD/buttons/item_y", -109.6f, -111}, {"HUD/buttons/items/x", 1.4f, .6f},
         {"HUD/buttons/native_counts/x", -3.2f, 1.0920007228851318f},
         {"HUD/buttons/hd_counts/x", -3.2f, 3.2320003509521484f},
-        {"HUD/dpad/group/x", -23.8f, -17.1f}, {"HUD/rupees/y", 1, 3.7f},
+        {"HUD/dpad/group/x", -23.8f, -17.1f}, {"HUD/rupees/y", 1, 1.7f},
         {"HUD/magic/height", 2.02f, 2.14f},
         {"HUD/magic/contour_width", 1.09f, 1.31f}, {"HUD/magic/contour_height", 1.09f, 1.31f},
         {"HUD/carrots/opacity", .74f, 1.f}, {"HUD/carrots/shadow_opacity", .8f, .4f},
@@ -200,6 +200,19 @@ int main(int argc, char** argv) {
         Check(profile.value("UserHUD/buttons/group_x").toInt() == 13);
     }
 
+    // Adopt the new button baseline without changing the player's relative scale.
+    for (int offset : {0, 15}) {
+        const auto path = root + "/button-scale-" + QString::number(offset);
+        QSettings profile(EditorFile(path, true), QSettings::IniFormat);
+        profile.setValue(VersionKey, 10);
+        profile.setValue("UserHUD/buttons/group_scale", offset);
+        profile.sync();
+        Check(Prepare(path, true));
+        profile.sync();
+        Check(profile.value("HUD/buttons/group_scale").toFloat() == -5.f);
+        Check(profile.value("UserHUD/buttons/group_scale", -1).toInt() == offset);
+    }
+
     // Compare every embedded HUD key on upgrade with a clean player profile.
     // Include the initial release (3), preview builds and unversioned users.
     for (int version = 0; version < HUDResetVersion; ++version) {
@@ -248,7 +261,7 @@ int main(int argc, char** argv) {
         Check(Prepare(path, player));
         QSettings numbers(path + "/oot3d-editor.ini", QSettings::IniFormat);
         constexpr Change layout[] = {
-            {"HUD/rupees/scale", .84f, .72f}, {"HDNumbers/rupees/scale", 1.28f, 1.24f},
+            {"HUD/rupees/scale", .84f, .78f}, {"HDNumbers/rupees/scale", 1.28f, 1.24f},
             {"HDNumbers/rupees/y", -3.2f, -2.f}, {"HUD/rupees/number_gap", 2.6f, 3.2f},
             {"HDNumbers/ammo/items_screen/scale", 1.38f, 1.24f},
             {"PauseScreen/dungeon_map/y", 31.8f, 34.8f},

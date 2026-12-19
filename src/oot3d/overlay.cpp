@@ -79,6 +79,9 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 
 namespace OOT3D {
+static bool DrawButtonGroupScale(float& percent) {
+    return ImGui::SliderFloat("Group scale",&percent,-90,200,"%.0f%%",ImGuiSliderFlags_AlwaysClamp);
+}
 static bool DrawOverallHUDScale(float& scale) {
     float percent=scale*100.f;
     if(!ImGui::SliderFloat("Overall HUD scale",&percent,50,200,"%.1f%%",
@@ -1002,7 +1005,7 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                                 ImGui::PushID("Buttons");
                                 changed|=ImGui::DragFloat("Group X",&layout.button_x,.1f,-400,400,"%.2f",ImGuiSliderFlags_AlwaysClamp);
                                 changed|=ImGui::DragFloat("Group Y",&layout.button_y,.1f,-240,240,"%.2f",ImGuiSliderFlags_AlwaysClamp);
-                                changed|=ImGui::SliderFloat("Group scale",&layout.button_scale,-90,200,"%.0f%%",ImGuiSliderFlags_AlwaysClamp);
+                                changed|=DrawButtonGroupScale(layout.button_scale);
                                 for(const auto i:UserHUD::ButtonElements) {
                                     ImGui::PushID(static_cast<int>(i));
                                     if(ImGui::TreeNode(UserHUD::Labels[i])) {adjustment(i);ImGui::TreePop();}
@@ -2143,6 +2146,8 @@ void Overlay::Draw(vk::CommandBuffer command, vk::Framebuffer framebuffer,
                         }
                         if(ImGui::TreeNode("Item button backgrounds")) {
                             auto buttons=HUDButtons::GetLayout();bool edited=false;
+                            changed|=DrawButtonGroupScale(layout.button_group_scale);
+                            if(ImGui::IsItemHovered())ImGui::SetTooltip("Scales all six buttons from the top right. Zero keeps the original sizes.");
                             edited|=ImGui::Checkbox("Show equipped item icons",&buttons.show_items);
                             if(ImGui::TreeNode("A button")) {
                                 auto& p=layout[HUD::AButton];

@@ -11,7 +11,7 @@ namespace OOT3D::ReleaseDefaults {
 inline const QString VersionKey = QStringLiteral("SariaUI/defaults_version");
 // Include profiles from pre-release builds. Later migrations must not repeat this reset.
 inline constexpr int HUDResetVersion = 9;
-inline constexpr int Version = 10;
+inline constexpr int Version = 11;
 
 // F1 owns the shared layout, including the copies of the vitals on pause pages.
 // F3 can choose whether to show HD counters, but cannot move them.
